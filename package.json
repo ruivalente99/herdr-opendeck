@@ -9,6 +9,7 @@
     "test:plugin": "cargo test --manifest-path opendeck-plugin/Cargo.toml",
     "test": "npm run test:mod && npm run test:plugin",
     "build:plugin": "cargo build --release --manifest-path opendeck-plugin/Cargo.toml",
+    "build:preview": "python3 tools/build-preview.py",
     "check:mod": "herdr-app check herdr-mod/mods/opendeck-bridge",
     "install:all": "./install.sh"
   },

@@ -1,5 +1,7 @@
 # Herdr Agents Deck — OpenDeck Rust Plugin (`com.ruivalente.herdr-deck.sdPlugin`)
 
+![Herdr Agents Deck](../preview.png)
+
 A native Rust plugin built on the official [`openaction`](https://crates.io/crates/openaction) SDK (`v2.8`) for **OpenDeck** (`nekename/OpenDeck`) and Elgato Stream Deck SDK v2-compatible hosts.
 
 ---

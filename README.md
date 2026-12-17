@@ -1,5 +1,7 @@
 # herdr-opendeck
 
+![OpenDeck Bridge](preview.png)
+
 Manage and monitor your **Herdr** AI agents from **OpenDeck** ([`nekename/OpenDeck`](https://github.com/nekename/OpenDeck)) and hardware stream controllers like the **Ajazz AKP03E** — complete with **live pixel-art character sprites** from your active Herdr theme pack (`herdr-star-wars`, `herdr-harry-potter`, `herdr-doomsday-heroes`, or any `herdr-common` pack), N-page pagination for unlimited agents, long-press context menus, one-tap agent launching, space/fleet switching, and rotary dial controls.
 
 ---
@@ -46,14 +48,18 @@ Manage and monitor your **Herdr** AI agents from **OpenDeck** ([`nekename/OpenDe
 herdr-opendeck/
 ├── install.sh                                   # Builds Rust plugin & installs both OpenDeck plugin and Herdr mod
 ├── package.json                                 # Root test, build, check, and install scripts
+├── preview.png                                  # 1040×640 deterministic pixel-art preview poster
 ├── README.md                                    # Project overview & Ajazz AKP03E setup guide
 ├── CHANGELOG.md                                 # Release history
 ├── CONTRIBUTING.md                              # Development & PR guidelines
+├── tools/
+│   └── build-preview.py                         # Zero-dependency deterministic preview.png generator
 ├── protocol/
 │   └── schema.md                                # Localhost HTTP JSON bridge protocol (v1)
 ├── herdr-mod/                                   # Standalone Herdr Gallery mod package
 │   ├── README.md                                # Herdr mod documentation
 │   ├── RECIPE.md                                # Herdr Gallery specification card
+│   ├── preview.png                              # 1040×640 Herdr Gallery preview poster
 │   ├── keys.json                                # Optional Ctrl+Shift+O shortcut snippet
 │   ├── mods/opendeck-bridge/                    # Runtime GPUI JS mod + 8 fallback pixel-art SVG sprites
 │   └── test/opendeck-bridge.test.mjs            # Node.js unit test suite

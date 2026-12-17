@@ -1,5 +1,7 @@
 # OpenDeck Bridge — Herdr Mod (`opendeck-bridge`)
 
+![OpenDeck Bridge](preview.png)
+
 A standalone Herdr mod that connects your live Herdr workspace to **OpenDeck** (`herdr-opendeck`) with `< 5 ms` reactive state pushing, active theme-pack character sprite resolution, live session titles (`terminals()` `report.msg`), `ctx%` & model detection, an interactive **OpenDeck live LCD preview**, and an inline **Diagnostics & Logs** drawer inside Herdr.
 
 > **Standalone & Optional:** The companion Rust OpenDeck plugin already performs automatic background sync using `herdr-app` + `~/.config/herdr-app/`. Installing and opening `opendeck-bridge` inside Herdr adds instant push updates, live context usage (`ctx%`), model detection, and an interactive visual preview of your deck.
