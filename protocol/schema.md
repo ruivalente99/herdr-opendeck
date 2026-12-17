@@ -150,6 +150,12 @@ Triggers an immediate re-render of all registered OpenDeck keys and dials.
 ### `POST /api/debug/clear-logs`
 Truncates `plugin.log` and `crash.log` and clears the in-memory `recentErrors` buffer.
 
+### `GET /api/providers`
+Returns the discovered Herdr providers (`key`, `name`, `run`, `installed`), current launcher filter/order/custom preferences (`onlyAvailable`, `order`, `hidden`, `custom`), and the effective provider list rendered on the deck.
+
+### `POST /api/providers`
+Updates and persists provider launcher preferences (`~/.config/herdr-app/data/opendeck/providers.json`) — toggling `onlyAvailable` (default `true`), reordering `order`, hiding keys in `hidden`, or adding `custom` provider entries — and immediately redraws the deck.
+
 ## Supported Command Types
 
 | Command `type` | Payload | Action in Herdr |

@@ -135,6 +135,41 @@ pub struct SpaceSnapshot {
     pub status: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomProviderEntry {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub run: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ProviderLauncherPrefs {
+    /// When true (default), only show installed/available providers plus user custom entries.
+    pub only_available: bool,
+    /// Optional explicit provider key order (unlisted providers append after in default order).
+    pub order: Vec<String>,
+    /// Provider keys hidden from the deck launcher.
+    pub hidden: Vec<String>,
+    /// User-defined custom providers (always treated as available).
+    pub custom: Vec<CustomProviderEntry>,
+}
+
+impl Default for ProviderLauncherPrefs {
+    fn default() -> Self {
+        Self {
+            only_available: true,
+            order: Vec::new(),
+            hidden: Vec::new(),
+            custom: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownAgentInfo {
@@ -252,6 +287,7 @@ struct DeckInner {
     next_cmd_id: u64,
     key_down_times: HashMap<String, Instant>,
     instance_settings: HashMap<String, Value>,
+    provider_prefs: ProviderLauncherPrefs,
 }
 
 impl Default for DeckInner {
@@ -275,6 +311,7 @@ impl Default for DeckInner {
             next_cmd_id: 1,
             key_down_times: HashMap::new(),
             instance_settings: HashMap::new(),
+            provider_prefs: ProviderLauncherPrefs::default(),
         }
     }
 }
@@ -1043,6 +1080,116 @@ impl AppState {
         let guard = self.inner.read().await;
         guard.instance_settings.get(instance_id).cloned()
     }
+
+    pub async fn provider_prefs(&self) -> ProviderLauncherPrefs {
+        let guard = self.inner.read().await;
+        guard.provider_prefs.clone()
+    }
+
+    pub async fn set_provider_prefs(&self, prefs: ProviderLauncherPrefs, persist: bool) {
+        let cleaned = sanitize_provider_prefs(prefs);
+        {
+            let mut guard = self.inner.write().await;
+            guard.provider_prefs = cleaned.clone();
+            if let DeckOverlay::NewAgentMenu { menu_page, .. } = &mut guard.overlay {
+                *menu_page = 0;
+            }
+        }
+        if persist {
+            save_provider_prefs_disk(&cleaned);
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn load_provider_prefs_from_disk(&self) {
+        let path = provider_prefs_path();
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(parsed) = serde_json::from_str::<ProviderLauncherPrefs>(&raw) {
+                self.set_provider_prefs(parsed, false).await;
+            }
+        }
+    }
+
+    pub async fn providers_api_payload(&self) -> Value {
+        let guard = self.inner.read().await;
+        let discovered: Vec<Value> = guard
+            .snapshot
+            .as_ref()
+            .map(|s| s.known_agents.as_slice())
+            .unwrap_or(&[])
+            .iter()
+            .filter(|k| !k.run.is_empty())
+            .map(|k| {
+                serde_json::json!({
+                    "key": k.key,
+                    "name": k.name,
+                    "run": k.run,
+                    "installed": k.installed,
+                })
+            })
+            .collect();
+        let effective: Vec<Value> = all_launcher_providers_locked(&guard)
+            .into_iter()
+            .map(|k| {
+                serde_json::json!({
+                    "key": k.key,
+                    "name": k.name,
+                    "run": k.run,
+                    "installed": k.installed,
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "ok": true,
+            "prefs": guard.provider_prefs,
+            "discovered": discovered,
+            "effective": effective,
+        })
+    }
+}
+
+fn provider_prefs_path() -> std::path::PathBuf {
+    crate::diagnostics::log_dir().join("providers.json")
+}
+
+fn save_provider_prefs_disk(prefs: &ProviderLauncherPrefs) {
+    let path = provider_prefs_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(prefs) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+fn sanitize_provider_prefs(mut prefs: ProviderLauncherPrefs) -> ProviderLauncherPrefs {
+    prefs.order.retain(|k| !k.trim().is_empty());
+    prefs.hidden.retain(|k| !k.trim().is_empty());
+    prefs.custom = prefs
+        .custom
+        .into_iter()
+        .filter_map(|mut c| {
+            let name = c.name.trim().to_string();
+            c.run.retain(|arg| !arg.trim().is_empty());
+            if name.is_empty() || c.run.is_empty() {
+                return None;
+            }
+            let key = if c.key.trim().is_empty() {
+                format!(
+                    "custom-{}",
+                    name.to_lowercase()
+                        .chars()
+                        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+                        .collect::<String>()
+                        .trim_matches('-')
+                )
+            } else {
+                c.key.trim().to_lowercase()
+            };
+            Some(CustomProviderEntry { key, name, run: c.run })
+        })
+        .collect();
+    prefs
 }
 
 fn step_index(current: usize, delta: isize, total_pages: usize, wrap: bool) -> usize {
@@ -1073,38 +1220,82 @@ fn all_launcher_providers_locked(guard: &DeckInner) -> Vec<KnownAgentInfo> {
         .as_ref()
         .map(|s| s.known_agents.as_slice())
         .unwrap_or(&[]);
+    let prefs = &guard.provider_prefs;
 
-    let mut installed: Vec<KnownAgentInfo> = known
+    // 1. Gather all candidate providers (Herdr discovered + user custom entries)
+    let mut pool: Vec<KnownAgentInfo> = known
         .iter()
-        .filter(|k| k.installed && !k.run.is_empty())
+        .filter(|k| !k.run.is_empty())
         .cloned()
         .collect();
-    let mut others: Vec<KnownAgentInfo> = known
-        .iter()
-        .filter(|k| !k.installed && !k.run.is_empty())
-        .cloned()
-        .collect();
-    installed.append(&mut others);
 
-    let defaults = [
-        ("claude", "Claude Code", vec!["claude".to_string()]),
-        ("antigravity", "Antigravity", vec!["agy".to_string()]),
-        ("pi", "Pi", vec!["pi".to_string()]),
-        ("codex", "Codex", vec!["codex".to_string(), "--no-daemon".to_string()]),
-    ];
-    for (key, name, run) in defaults {
-        if !installed.iter().any(|p| p.key == key) {
-            installed.push(KnownAgentInfo {
+    for custom in &prefs.custom {
+        if custom.run.is_empty() || custom.key.is_empty() {
+            continue;
+        }
+        if let Some(existing) = pool.iter_mut().find(|p| p.key == custom.key) {
+            existing.name = custom.name.clone();
+            existing.run = custom.run.clone();
+            existing.installed = true;
+        } else {
+            let base_bin = custom.run.first().map(String::as_str).unwrap_or("");
+            let inherited_icon = known.iter().find(|k| {
+                k.run.first().map(String::as_str) == Some(base_bin) && k.icon_svg.is_some()
+            });
+            pool.push(KnownAgentInfo {
+                key: custom.key.clone(),
+                name: custom.name.clone(),
+                run: custom.run.clone(),
+                installed: true,
+                icon_svg: inherited_icon.and_then(|k| k.icon_svg.clone()),
+                tint: inherited_icon.map(|k| k.tint).unwrap_or(false),
+            });
+        }
+    }
+
+    // Fallback defaults only when Herdr has not reported any known providers yet.
+    if pool.is_empty() {
+        let defaults = [
+            ("claude", "Claude Code", vec!["claude".to_string()]),
+            ("antigravity", "Antigravity", vec!["agy".to_string()]),
+            ("pi", "Pi", vec!["pi".to_string()]),
+            ("codex", "Codex", vec!["codex".to_string(), "--no-daemon".to_string()]),
+        ];
+        for (key, name, run) in defaults {
+            pool.push(KnownAgentInfo {
                 key: key.to_string(),
                 name: name.to_string(),
                 run,
-                installed: false,
+                installed: true,
                 icon_svg: None,
                 tint: false,
             });
         }
     }
-    installed
+
+    // 2. Apply "Only available (installed)" filter when enabled
+    let has_any_installed = pool.iter().any(|p| p.installed);
+    if prefs.only_available && has_any_installed {
+        pool.retain(|p| p.installed);
+    }
+
+    // 3. Remove user-hidden providers
+    if !prefs.hidden.is_empty() {
+        pool.retain(|p| !prefs.hidden.iter().any(|h| h.eq_ignore_ascii_case(&p.key)));
+    }
+
+    // 4. Sort by user-defined order first, then installed before uninstalled
+    let mut ordered: Vec<KnownAgentInfo> = Vec::with_capacity(pool.len());
+    for wanted in &prefs.order {
+        if let Some(pos) = pool.iter().position(|p| p.key.eq_ignore_ascii_case(wanted)) {
+            ordered.push(pool.remove(pos));
+        }
+    }
+    let mut rest_installed: Vec<KnownAgentInfo> = pool.iter().filter(|p| p.installed).cloned().collect();
+    let mut rest_other: Vec<KnownAgentInfo> = pool.iter().filter(|p| !p.installed).cloned().collect();
+    ordered.append(&mut rest_installed);
+    ordered.append(&mut rest_other);
+    ordered
 }
 
 fn active_space_locked(guard: &DeckInner) -> (Option<String>, String) {

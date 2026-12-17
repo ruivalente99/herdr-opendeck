@@ -7,10 +7,32 @@
     :root { color-scheme: dark; }
     body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
     .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
     label { font-weight: 600; color: #b7c3d6; }
     select, input[type="text"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
     .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+    .panel { background: #111620; border: 1px solid #263044; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .panel-title { font-weight: 700; color: #d6e1f2; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .btn { background: #1e2636; color: #e6edf7; border: 1px solid #2f3b52; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #273247; }
+    .btn-sm { padding: 2px 6px; font-size: 10.5px; }
+    .btn-danger { color: #f87171; border-color: #5b2630; }
+    .btn-accent { background: #163147; color: #38bdf8; border-color: #256389; }
+    .prov-list { display: flex; flex-direction: column; gap: 5px; max-height: 210px; overflow-y: auto; margin: 8px 0; }
+    .prov-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #171d2a; border: 1px solid #253045; border-radius: 6px; padding: 5px 7px; }
+    .prov-item.is-hidden { opacity: 0.5; }
+    .prov-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .prov-name { font-weight: 600; color: #e6edf7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prov-cmd { font-size: 10px; color: #7e8da6; font-family: ui-monospace, SFMono-Regular, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 99px; flex-shrink: 0; }
+    .badge-ok { background: #133126; color: #34d399; border: 1px solid #1e5b44; }
+    .badge-off { background: #202633; color: #8b9bb4; border: 1px solid #303a4f; }
+    .badge-custom { background: #1c2a42; color: #38bdf8; border: 1px solid #2b4c77; }
+    .prov-actions { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .add-grid { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 5px; margin-top: 8px; }
+    .add-grid input { min-width: 0; padding: 5px 6px; font-size: 11px; }
+    .status-msg { font-size: 10.5px; color: #7e8da6; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -26,7 +48,7 @@
   <div class="field">
     <label for="provider">Agent to Launch</label>
     <select id="provider">
-      <option value="picker">Open Provider Picker (Claude / AGY / Copilot / + New Space)</option>
+      <option value="picker">Open Provider Picker (Paginated + Editable)</option>
       <option value="antigravity">Antigravity (agy)</option>
       <option value="claude">Claude Code (claude)</option>
       <option value="copilot">GitHub Copilot (copilot)</option>
@@ -37,6 +59,30 @@
       <option value="shell">Empty Shell Terminal</option>
       <option value="custom">Custom Command</option>
     </select>
+  </div>
+
+  <div class="panel" id="pickerEditor">
+    <div class="panel-head">
+      <span class="panel-title">Provider Picker List</span>
+      <div style="display:flex; gap:4px;">
+        <button class="btn btn-sm" id="refreshProvidersBtn" type="button">Refresh</button>
+        <button class="btn btn-sm" id="resetProvidersBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="row" style="margin-bottom:6px;">
+      <input id="onlyAvailable" type="checkbox" checked />
+      <label for="onlyAvailable">Only show available (installed) providers</label>
+    </div>
+
+    <div class="prov-list" id="providerList"></div>
+
+    <div class="add-grid">
+      <input id="addName" type="text" placeholder="Custom label (e.g. Opus)" />
+      <input id="addCmd" type="text" placeholder="Command (e.g. claude --model opus)" />
+      <button class="btn btn-accent" id="addProviderBtn" type="button">+ Add</button>
+    </div>
+    <div class="status-msg" id="providerStatus">Toggle checkboxes to show/hide, use ▲/▼ to reorder.</div>
   </div>
 
   <div class="field" id="folderField" style="display: none;">
@@ -56,17 +102,228 @@
 
   <script src="pi-common.js"></script>
   <script>
+    const BRIDGE_URL = "http://127.0.0.1:47321";
+    const FALLBACK_DISCOVERED = [
+      { key: "claude", name: "Claude Code", run: ["claude"], installed: true },
+      { key: "antigravity", name: "Antigravity", run: ["agy"], installed: true },
+      { key: "copilot", name: "Copilot", run: ["copilot"], installed: true },
+      { key: "pi", name: "Pi", run: ["pi"], installed: false },
+      { key: "codex", name: "Codex", run: ["codex", "--no-daemon"], installed: false },
+      { key: "gemini", name: "Gemini", run: ["gemini"], installed: false },
+      { key: "opencode", name: "OpenCode", run: ["opencode"], installed: false },
+    ];
+
     const targetEl = document.getElementById("target");
     const providerEl = document.getElementById("provider");
+    const pickerEditorEl = document.getElementById("pickerEditor");
+    const onlyAvailEl = document.getElementById("onlyAvailable");
+    const listEl = document.getElementById("providerList");
+    const statusEl = document.getElementById("providerStatus");
+    const addNameEl = document.getElementById("addName");
+    const addCmdEl = document.getElementById("addCmd");
+    const addBtn = document.getElementById("addProviderBtn");
+    const refreshBtn = document.getElementById("refreshProvidersBtn");
+    const resetBtn = document.getElementById("resetProvidersBtn");
     const folderField = document.getElementById("folderField");
     const folderEl = document.getElementById("folder");
     const customField = document.getElementById("customField");
     const customEl = document.getElementById("customCommand");
     const raiseEl = document.getElementById("raiseWindow");
 
+    let discovered = [...FALLBACK_DISCOVERED];
+    let prefs = {
+      onlyAvailable: true,
+      order: [],
+      hidden: [],
+      custom: [],
+    };
+
     function updateVisibility() {
+      const isPicker = !providerEl.value || providerEl.value === "picker";
+      pickerEditorEl.style.display = isPicker ? "block" : "none";
       customField.style.display = providerEl.value === "custom" ? "flex" : "none";
       folderField.style.display = targetEl.value === "new_space" ? "flex" : "none";
+    }
+
+    function mergedRows() {
+      const byKey = new Map();
+      for (const item of discovered) {
+        if (!item || !item.key) continue;
+        byKey.set(item.key, { ...item, isCustom: false });
+      }
+      for (const c of prefs.custom || []) {
+        if (!c || !c.key) continue;
+        byKey.set(c.key, { key: c.key, name: c.name, run: c.run, installed: true, isCustom: true });
+      }
+
+      let pool = [...byKey.values()];
+      if (prefs.onlyAvailable) {
+        const avail = pool.filter((p) => p.installed || p.isCustom);
+        if (avail.length > 0) pool = avail;
+      }
+
+      const ordered = [];
+      for (const k of prefs.order || []) {
+        const idx = pool.findIndex((p) => p.key.toLowerCase() === String(k).toLowerCase());
+        if (idx >= 0) ordered.push(pool.splice(idx, 1)[0]);
+      }
+      const restInstalled = pool.filter((p) => p.installed);
+      const restOther = pool.filter((p) => !p.installed);
+      return [...ordered, ...restInstalled, ...restOther];
+    }
+
+    async function persistPrefs() {
+      HerdrPI.save({
+        onlyAvailable: prefs.onlyAvailable,
+        providerOrder: prefs.order,
+        hiddenProviders: prefs.hidden,
+        customProviders: prefs.custom,
+      });
+      try {
+        const res = await fetch(`${BRIDGE_URL}/api/providers`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(prefs),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.discovered) && data.discovered.length) discovered = data.discovered;
+          statusEl.textContent = `Saved · ${(data.effective || []).length} active provider(s) on deck.`;
+        }
+      } catch {
+        statusEl.textContent = "Saved to action settings (will sync when plugin connects).";
+      }
+    }
+
+    function renderProviderList() {
+      onlyAvailEl.checked = prefs.onlyAvailable !== false;
+      const rows = mergedRows();
+      listEl.innerHTML = "";
+
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "hint";
+        empty.textContent = "No providers visible. Uncheck 'Only show available' or add a custom provider below.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      rows.forEach((item, index) => {
+        const isHidden = (prefs.hidden || []).some((h) => h.toLowerCase() === item.key.toLowerCase());
+        const row = document.createElement("div");
+        row.className = "prov-item" + (isHidden ? " is-hidden" : "");
+
+        const left = document.createElement("div");
+        left.className = "prov-left";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !isHidden;
+        cb.title = "Show in deck provider picker";
+        cb.addEventListener("change", () => {
+          const set = new Set((prefs.hidden || []).map((k) => k.toLowerCase()));
+          if (cb.checked) set.delete(item.key.toLowerCase());
+          else set.add(item.key.toLowerCase());
+          prefs.hidden = [...set];
+          renderProviderList();
+          persistPrefs();
+        });
+
+        const textWrap = document.createElement("div");
+        textWrap.style.minWidth = "0";
+        const nameEl = document.createElement("div");
+        nameEl.className = "prov-name";
+        nameEl.textContent = item.name || item.key;
+        const cmdEl = document.createElement("div");
+        cmdEl.className = "prov-cmd";
+        cmdEl.textContent = Array.isArray(item.run) ? item.run.join(" ") : item.key;
+        textWrap.appendChild(nameEl);
+        textWrap.appendChild(cmdEl);
+
+        const badge = document.createElement("span");
+        badge.className = "badge " + (item.isCustom ? "badge-custom" : item.installed ? "badge-ok" : "badge-off");
+        badge.textContent = item.isCustom ? "custom" : item.installed ? "available" : "missing";
+
+        left.appendChild(cb);
+        left.appendChild(textWrap);
+        left.appendChild(badge);
+
+        const actions = document.createElement("div");
+        actions.className = "prov-actions";
+
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "btn btn-sm";
+        upBtn.textContent = "▲";
+        upBtn.disabled = index === 0;
+        upBtn.addEventListener("click", () => {
+          const keys = rows.map((r) => r.key);
+          [keys[index - 1], keys[index]] = [keys[index], keys[index - 1]];
+          prefs.order = keys;
+          renderProviderList();
+          persistPrefs();
+        });
+
+        const downBtn = document.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "btn btn-sm";
+        downBtn.textContent = "▼";
+        downBtn.disabled = index === rows.length - 1;
+        downBtn.addEventListener("click", () => {
+          const keys = rows.map((r) => r.key);
+          [keys[index], keys[index + 1]] = [keys[index + 1], keys[index]];
+          prefs.order = keys;
+          renderProviderList();
+          persistPrefs();
+        });
+
+        actions.appendChild(upBtn);
+        actions.appendChild(downBtn);
+
+        if (item.isCustom) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-sm btn-danger";
+          delBtn.textContent = "✕";
+          delBtn.title = "Remove custom provider";
+          delBtn.addEventListener("click", () => {
+            prefs.custom = (prefs.custom || []).filter((c) => c.key !== item.key);
+            prefs.order = (prefs.order || []).filter((k) => k !== item.key);
+            prefs.hidden = (prefs.hidden || []).filter((k) => k !== item.key);
+            renderProviderList();
+            persistPrefs();
+          });
+          actions.appendChild(delBtn);
+        }
+
+        row.appendChild(left);
+        row.appendChild(actions);
+        listEl.appendChild(row);
+      });
+    }
+
+    async function loadLiveProviders(preferServerPrefs) {
+      try {
+        const res = await fetch(`${BRIDGE_URL}/api/providers`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (Array.isArray(data.discovered) && data.discovered.length) {
+          discovered = data.discovered;
+        }
+        if (preferServerPrefs && data.prefs) {
+          prefs = {
+            onlyAvailable: data.prefs.onlyAvailable !== false,
+            order: Array.isArray(data.prefs.order) ? data.prefs.order : [],
+            hidden: Array.isArray(data.prefs.hidden) ? data.prefs.hidden : [],
+            custom: Array.isArray(data.prefs.custom) ? data.prefs.custom : [],
+          };
+        }
+        const availCount = discovered.filter((d) => d.installed).length;
+        statusEl.textContent = `${availCount} available / ${discovered.length} detected in Herdr.`;
+      } catch {
+        statusEl.textContent = "Using cached provider list (plugin bridge offline).";
+      }
+      renderProviderList();
     }
 
     HerdrPI.init(
@@ -77,9 +334,57 @@
         folderEl.value = s.folder || "";
         customEl.value = s.customCommand || "";
         raiseEl.checked = s.raiseWindow !== false;
+
+        const hasSaved =
+          typeof s.onlyAvailable === "boolean" ||
+          Array.isArray(s.providerOrder) ||
+          Array.isArray(s.hiddenProviders) ||
+          Array.isArray(s.customProviders);
+
+        if (hasSaved) {
+          prefs = {
+            onlyAvailable: s.onlyAvailable !== false,
+            order: Array.isArray(s.providerOrder) ? s.providerOrder : [],
+            hidden: Array.isArray(s.hiddenProviders) ? s.hiddenProviders : [],
+            custom: Array.isArray(s.customProviders) ? s.customProviders : [],
+          };
+        }
         updateVisibility();
+        loadLiveProviders(!hasSaved);
       }
     );
+
+    onlyAvailEl.addEventListener("change", () => {
+      prefs.onlyAvailable = onlyAvailEl.checked;
+      renderProviderList();
+      persistPrefs();
+    });
+
+    addBtn.addEventListener("click", () => {
+      const name = addNameEl.value.trim();
+      const cmdParts = addCmdEl.value.trim().split(/\s+/).filter(Boolean);
+      if (!name || !cmdParts.length) {
+        statusEl.textContent = "Enter both a label and a command (e.g. Opus + claude --model opus).";
+        return;
+      }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
+      const key = `custom-${slug}`;
+      prefs.custom = (prefs.custom || []).filter((c) => c.key !== key);
+      prefs.custom.push({ key, name, run: cmdParts });
+      prefs.hidden = (prefs.hidden || []).filter((k) => k !== key);
+      addNameEl.value = "";
+      addCmdEl.value = "";
+      renderProviderList();
+      persistPrefs();
+    });
+
+    refreshBtn.addEventListener("click", () => loadLiveProviders(false));
+
+    resetBtn.addEventListener("click", () => {
+      prefs = { onlyAvailable: true, order: [], hidden: [], custom: [] };
+      renderProviderList();
+      persistPrefs();
+    });
 
     targetEl.addEventListener("change", () => {
       updateVisibility();

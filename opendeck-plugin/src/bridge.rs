@@ -1,4 +1,4 @@
-use crate::state::{AppState, HerdrSnapshot};
+use crate::state::{AppState, HerdrSnapshot, ProviderLauncherPrefs};
 use log::{debug, info, warn};
 use serde::Deserialize;
 use serde_json::json;
@@ -136,6 +136,23 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) -> std::
             let report = state.debug_report().await;
             write_http_response(&mut stream, 200, "OK", &report.to_string()).await
         }
+
+        ("GET", "/api/providers") => {
+            let payload = state.providers_api_payload().await;
+            write_http_response(&mut stream, 200, "OK", &payload.to_string()).await
+        }
+
+        ("POST", "/api/providers") => match serde_json::from_slice::<ProviderLauncherPrefs>(&req.body) {
+            Ok(prefs) => {
+                state.set_provider_prefs(prefs, true).await;
+                let payload = state.providers_api_payload().await;
+                write_http_response(&mut stream, 200, "OK", &payload.to_string()).await
+            }
+            Err(err) => {
+                let body = json!({ "ok": false, "error": format!("Invalid provider prefs: {}", err) }).to_string();
+                write_http_response(&mut stream, 400, "Bad Request", &body).await
+            }
+        },
 
         ("GET", "/api/logs") => {
             let tail = query

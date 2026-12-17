@@ -1,6 +1,6 @@
 use crate::actions::UUID_NEW_AGENT;
 use crate::renderer::{render_new_agent_button_svg, svg_to_data_uri};
-use crate::state::{AppState, DeckOverlay, ThemePalette};
+use crate::state::{AppState, CustomProviderEntry, DeckOverlay, ProviderLauncherPrefs, ThemePalette};
 use async_trait::async_trait;
 use openaction::{Action, Instance, OpenActionResult};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,15 @@ pub struct NewAgentSettings {
     pub custom_command: String,
     /// Bring Herdr window to foreground when launching.
     pub raise_window: bool,
+    /// Optional provider picker preferences synced to the launcher menu.
+    #[serde(default)]
+    pub only_available: Option<bool>,
+    #[serde(default)]
+    pub provider_order: Option<Vec<String>>,
+    #[serde(default)]
+    pub hidden_providers: Option<Vec<String>>,
+    #[serde(default)]
+    pub custom_providers: Option<Vec<CustomProviderEntry>>,
 }
 
 impl Default for NewAgentSettings {
@@ -30,7 +39,31 @@ impl Default for NewAgentSettings {
             folder: String::new(),
             custom_command: String::new(),
             raise_window: true,
+            only_available: None,
+            provider_order: None,
+            hidden_providers: None,
+            custom_providers: None,
         }
+    }
+}
+
+async fn sync_provider_prefs_from_settings(settings: &NewAgentSettings, state: &Arc<AppState>) {
+    if settings.only_available.is_none()
+        && settings.provider_order.is_none()
+        && settings.hidden_providers.is_none()
+        && settings.custom_providers.is_none()
+    {
+        return;
+    }
+    let current = state.provider_prefs().await;
+    let next = ProviderLauncherPrefs {
+        only_available: settings.only_available.unwrap_or(current.only_available),
+        order: settings.provider_order.clone().unwrap_or_else(|| current.order.clone()),
+        hidden: settings.hidden_providers.clone().unwrap_or_else(|| current.hidden.clone()),
+        custom: settings.custom_providers.clone().unwrap_or_else(|| current.custom.clone()),
+    };
+    if next != current {
+        state.set_provider_prefs(next, true).await;
     }
 }
 
@@ -128,6 +161,7 @@ impl Action for NewAgentAction {
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;
         }
+        sync_provider_prefs_from_settings(settings, &self.state).await;
         render_instance(instance, settings, &self.state).await
     }
 
@@ -140,6 +174,7 @@ impl Action for NewAgentAction {
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;
         }
+        sync_provider_prefs_from_settings(settings, &self.state).await;
         render_instance(instance, settings, &self.state).await
     }
 

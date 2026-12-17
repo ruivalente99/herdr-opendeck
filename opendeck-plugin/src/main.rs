@@ -37,6 +37,7 @@ async fn main() -> OpenActionResult<()> {
     diagnostics::init_logging_and_crash_handler();
 
     let state = AppState::new();
+    state.load_provider_prefs_from_disk().await;
     let port = resolve_bridge_port();
 
     if let Err(err) = bridge::spawn_bridge_server(port, Arc::clone(&state)).await {

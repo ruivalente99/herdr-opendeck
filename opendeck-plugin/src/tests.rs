@@ -8,8 +8,8 @@ use crate::renderer::{
     svg_to_data_uri,
 };
 use crate::state::{
-    AgentSnapshot, AppState, BrowseMode, DeckOverlay, HerdrSnapshot, HeroSnapshot, KnownAgentInfo,
-    SpaceSnapshot, ThemePalette,
+    AgentSnapshot, AppState, BrowseMode, CustomProviderEntry, DeckOverlay, HerdrSnapshot,
+    HeroSnapshot, KnownAgentInfo, ProviderLauncherPrefs, SpaceSnapshot, ThemePalette,
 };
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -234,6 +234,11 @@ async fn bridge_http_endpoints_push_state_and_long_poll_commands() {
     let clear_resp = raw_http(port, "POST /api/debug/clear-logs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n").await;
     assert!(clear_resp.starts_with("HTTP/1.1 200 OK"));
     assert!(clear_resp.contains(r#""ok":true"#));
+
+    // 8. GET /api/providers and POST /api/providers allow filtering & editing providers
+    let prov_get = raw_http(port, "GET /api/providers HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+    assert!(prov_get.starts_with("HTTP/1.1 200 OK"));
+    assert!(prov_get.contains(r#""onlyAvailable":true"#));
 }
 
 #[test]
@@ -472,4 +477,88 @@ async fn overlays_paginate_all_providers_and_spaces_across_multiple_pages() {
 
     let space_back_svg = render_space_menu_slot_svg(1, &s1_items, s1, total_s, &theme);
     assert!(space_back_svg.contains("SPACES 2/2"));
+}
+
+#[tokio::test]
+async fn provider_prefs_filter_only_available_reorder_hide_and_add_custom() {
+    let state = AppState::new();
+    let mut snap = sample_snapshot(1);
+    snap.known_agents = vec![
+        KnownAgentInfo {
+            key: "claude".into(),
+            name: "Claude Code".into(),
+            run: vec!["claude".into()],
+            installed: true,
+            icon_svg: Some(r##"<svg viewBox="0 0 24 24"><path fill="#D97757" d="M0 0h24v24H0z"/></svg>"##.into()),
+            tint: false,
+        },
+        KnownAgentInfo {
+            key: "codex".into(),
+            name: "Codex".into(),
+            run: vec!["codex".into()],
+            installed: false,
+            icon_svg: None,
+            tint: false,
+        },
+        KnownAgentInfo {
+            key: "antigravity".into(),
+            name: "Antigravity".into(),
+            run: vec!["agy".into()],
+            installed: true,
+            icon_svg: None,
+            tint: false,
+        },
+        KnownAgentInfo {
+            key: "gemini".into(),
+            name: "Gemini".into(),
+            run: vec!["gemini".into()],
+            installed: false,
+            icon_svg: None,
+            tint: false,
+        },
+    ];
+    state.update_snapshot(snap).await;
+
+    // 1. Default prefs: only_available=true -> only claude and antigravity appear
+    let defaults = state.launcher_providers().await;
+    let keys: Vec<&str> = defaults.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys, vec!["claude", "antigravity"]);
+
+    // 2. Reorder + hide + add custom provider (inherits Claude icon via binary match!)
+    state
+        .set_provider_prefs(
+            ProviderLauncherPrefs {
+                only_available: true,
+                order: vec!["custom-opus".into(), "antigravity".into()],
+                hidden: vec!["claude".into()],
+                custom: vec![CustomProviderEntry {
+                    key: "custom-opus".into(),
+                    name: "Claude Opus".into(),
+                    run: vec!["claude".into(), "--model".into(), "opus".into()],
+                }],
+            },
+            false,
+        )
+        .await;
+
+    let edited = state.launcher_providers().await;
+    let edited_keys: Vec<&str> = edited.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(edited_keys, vec!["custom-opus", "antigravity"]);
+    assert!(edited[0].icon_svg.as_deref().unwrap_or("").contains("#D97757"));
+
+    // 3. Disabling only_available reveals missing providers too (except hidden ones)
+    state
+        .set_provider_prefs(
+            ProviderLauncherPrefs {
+                only_available: false,
+                order: vec![],
+                hidden: vec!["gemini".into()],
+                custom: vec![],
+            },
+            false,
+        )
+        .await;
+    let all_visible = state.launcher_providers().await;
+    let all_keys: Vec<&str> = all_visible.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(all_keys, vec!["claude", "antigravity", "codex"]);
 }
