@@ -1,0 +1,18 @@
+{
+  "name": "herdr-opendeck",
+  "version": "0.1.0",
+  "description": "Herdr mod + Rust OpenDeck plugin to manage AI agents with their character sprites on Ajazz AKP03E and OpenAction controllers.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test:mod": "node --test herdr-mod/test/opendeck-bridge.test.mjs",
+    "test:plugin": "cargo test --manifest-path opendeck-plugin/Cargo.toml",
+    "test": "npm run test:mod && npm run test:plugin",
+    "build:plugin": "cargo build --release --manifest-path opendeck-plugin/Cargo.toml",
+    "check:mod": "herdr-app check herdr-mod/mods/opendeck-bridge",
+    "install:all": "./install.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,9 @@
+# Rust
+opendeck-plugin/target/
+opendeck-plugin/plugin-bundle/com.ruivalente.herdr-deck.sdPlugin/bin/
+
+# Node / macOS
+node_modules/
+.DS_Store
+*.log
+*.swp
