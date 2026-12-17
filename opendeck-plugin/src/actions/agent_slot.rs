@@ -1,8 +1,8 @@
 use crate::actions::UUID_AGENT_SLOT;
 use crate::renderer::{
     render_agent_menu_slot_svg, render_agent_slot_svg, render_back_to_spaces_svg,
-    render_new_agent_menu_slot_svg, render_space_drill_card_svg, render_space_menu_slot_svg,
-    svg_to_data_uri,
+    render_new_agent_menu_slot_svg, render_space_action_menu_slot_svg, render_space_drill_card_svg,
+    render_space_menu_slot_svg, svg_to_data_uri,
 };
 use crate::state::{AppState, BrowseMode, DeckOverlay, ThemePalette};
 use async_trait::async_trait;
@@ -84,6 +84,9 @@ pub async fn render_instance(
     let svg = match overlay {
         DeckOverlay::AgentMenu { agent, confirm_delete } => {
             render_agent_menu_slot_svg(slot_num, &agent, confirm_delete, &theme)
+        }
+        DeckOverlay::SpaceActionMenu { space, members, confirm_delete_all } => {
+            render_space_action_menu_slot_svg(slot_num, &space, members.len(), confirm_delete_all, &theme)
         }
         DeckOverlay::NewAgentMenu { space_name, create_new_space, .. } => {
             let providers = state.launcher_providers().await;
@@ -257,6 +260,69 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
+        // 1b. Handle interactive Space Context Menu (opened via long press on a Space card)
+        if let DeckOverlay::SpaceActionMenu { space, members, confirm_delete_all } = overlay {
+            match slot_num {
+                1 => {
+                    self.state.close_overlay().await;
+                }
+                2 => {
+                    self.state
+                        .enqueue_command(
+                            "space.select",
+                            json!({ "id": space.id, "raiseWindow": settings.raise_window }),
+                        )
+                        .await;
+                    self.state.close_overlay().await;
+                    self.state.toggle_new_agent_menu_with_target(false).await;
+                }
+                3 => {
+                    for agent in members.iter().filter(|a| a.status == "blocked") {
+                        self.state
+                            .enqueue_command("agent.approve", json!({ "terminal": agent.address, "mode": "enter" }))
+                            .await;
+                    }
+                    self.state.close_overlay().await;
+                    let _ = instance.show_ok().await;
+                }
+                4 => {
+                    for agent in &members {
+                        self.state
+                            .enqueue_command("agent.interrupt", json!({ "terminal": agent.address }))
+                            .await;
+                    }
+                    self.state.close_overlay().await;
+                    let _ = instance.show_ok().await;
+                }
+                5 => {
+                    self.state
+                        .enqueue_command(
+                            "space.select",
+                            json!({ "id": space.id, "raiseWindow": settings.raise_window }),
+                        )
+                        .await;
+                    self.state.close_overlay().await;
+                    self.state.enter_space(space.id).await;
+                }
+                6 => {
+                    if !confirm_delete_all {
+                        self.state.arm_space_delete_confirm().await;
+                    } else {
+                        self.state
+                            .enqueue_command("space.close", json!({ "id": space.id }))
+                            .await;
+                        self.state.exit_space().await;
+                        self.state.close_overlay().await;
+                        let _ = instance.show_ok().await;
+                    }
+                }
+                _ => {
+                    self.state.close_overlay().await;
+                }
+            }
+            return Ok(());
+        }
+
         // 2. Handle interactive New Agent / New Space Launcher Menu (opened via New Agent key)
         if let DeckOverlay::NewAgentMenu { space_id, create_new_space, .. } = overlay {
             let threshold = settings.long_press_ms.max(250);
@@ -345,8 +411,22 @@ impl Action for AgentSlotAction {
                     self.state.close_overlay().await;
                 }
                 slot if slot >= 2 => {
+                    let threshold = settings.long_press_ms.max(250);
                     let spaces = self.state.spaces_list().await;
-                    if let Some(space) = spaces.get(slot - 2) {
+                    if let Some(space) = spaces.get(slot - 2).cloned() {
+                        if held_ms >= threshold {
+                            let snap = self.state.snapshot_and_meta().await.0;
+                            let members = snap
+                                .map(|s| {
+                                    s.agents
+                                        .into_iter()
+                                        .filter(|a| a.space.as_deref() == Some(space.id.as_str()))
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            self.state.open_space_action_menu(space, members).await;
+                            return Ok(());
+                        }
                         self.state
                             .enqueue_command(
                                 "space.select",
@@ -367,9 +447,22 @@ impl Action for AgentSlotAction {
         // 3. Handle Space / Fleet Drill-Down Mode (only when 2+ spaces exist; single space opens directly in Agents mode)
         let threshold = settings.long_press_ms.max(250);
         if self.state.should_group_by_spaces().await {
-            if self.state.drilled_space().await.is_some() {
+            if let Some(drilled) = self.state.drilled_space().await {
                 if slot_num == 1 {
-                    self.state.exit_space().await;
+                    if held_ms >= threshold {
+                        let snap = self.state.snapshot_and_meta().await.0;
+                        let members = snap
+                            .map(|s| {
+                                s.agents
+                                    .into_iter()
+                                    .filter(|a| a.space.as_deref() == Some(drilled.id.as_str()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        self.state.open_space_action_menu(drilled, members).await;
+                    } else {
+                        self.state.exit_space().await;
+                    }
                     return Ok(());
                 }
                 let Some(agent) = self.state.drilled_agent_for_slot(slot_num).await else {
@@ -380,19 +473,20 @@ impl Action for AgentSlotAction {
                     .await;
             }
 
-            // Root Spaces list: tap drills into that Space (and selects it in Herdr); hold opens New Agent menu for it.
-            let Some((space, _members)) = self.state.space_for_slot(slot_num).await else {
+            // Root Spaces list: tap drills into that Space (and selects it in Herdr);
+            // long press opens the Space Context Menu (New Agent / Approve All / Stop All / Delete All & Close Space).
+            let Some((space, members)) = self.state.space_for_slot(slot_num).await else {
                 return Ok(());
             };
-            self.state
-                .enqueue_command(
-                    "space.select",
-                    json!({ "id": space.id, "raiseWindow": settings.raise_window }),
-                )
-                .await;
             if held_ms >= threshold {
-                self.state.toggle_new_agent_menu().await;
+                self.state.open_space_action_menu(space, members).await;
             } else {
+                self.state
+                    .enqueue_command(
+                        "space.select",
+                        json!({ "id": space.id, "raiseWindow": settings.raise_window }),
+                    )
+                    .await;
                 self.state.enter_space(space.id).await;
             }
             return Ok(());

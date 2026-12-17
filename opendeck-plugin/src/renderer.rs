@@ -668,6 +668,86 @@ pub fn render_agent_menu_slot_svg(
     )
 }
 
+/// Renders one of the 6 LCD keys while the Space Long-Press Context Menu is open.
+pub fn render_space_action_menu_slot_svg(
+    slot_num: usize,
+    space: &SpaceSnapshot,
+    agent_count: usize,
+    confirm_delete_all: bool,
+    theme: &ThemePalette,
+) -> String {
+    let name = truncate_chars(&space.name, 11);
+    if slot_num == 1 {
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{muted}" stroke-width="4"/>
+  <text x="72" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="900" fill="{muted}">←</text>
+  <text x="72" y="88" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="{fg}">BACK</text>
+  <text x="72" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="{acc}">{name}</text>
+  <text x="72" y="131" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="{muted}">{cnt} AGENTS</text>
+</svg>"##,
+            s = CARD_SIZE,
+            surface = xml_escape(&theme.surface),
+            muted = xml_escape(&theme.muted),
+            fg = xml_escape(&theme.foreground),
+            acc = xml_escape(&theme.accent),
+            name = xml_escape(&name),
+            cnt = agent_count,
+        );
+    }
+
+    if slot_num == 6 && confirm_delete_all {
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{blk}" stroke="#ffffff" stroke-width="5"/>
+  <text x="72" y="60" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="900" fill="#ffffff">✕</text>
+  <text x="72" y="98" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" fill="#ffffff">CONFIRM?</text>
+  <text x="72" y="124" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" fill="#ffffff">KILL ALL ({cnt})</text>
+</svg>"##,
+            s = CARD_SIZE,
+            blk = xml_escape(&theme.blocked),
+            cnt = agent_count,
+        );
+    }
+
+    let (glyph, title, sub, col): (&str, &str, &str, &str) = match slot_num {
+        2 => ("+", "NEW AGENT", "IN SPACE", &theme.done),
+        3 => ("⏎", "APPROVE", "ALL BLOCKED", &theme.done),
+        4 => ("^C", "STOP ALL", "INTERRUPT", &theme.working),
+        5 => ("⊞", "OPEN", "VIEW AGENTS", &theme.accent),
+        6 => ("✕", "DELETE ALL", "CLOSE SPACE", &theme.blocked),
+        _ => ("", "", "", &theme.border),
+    };
+
+    if title.is_empty() {
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
+</svg>"##,
+            s = CARD_SIZE,
+            bg = xml_escape(&theme.background),
+            border = xml_escape(&theme.border),
+        );
+    }
+
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="5"/>
+  <text x="72" y="64" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{col}">{glyph}</text>
+  <text x="72" y="102" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="{fg}">{title}</text>
+  <text x="72" y="126" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" fill="{muted}">{sub}</text>
+</svg>"##,
+        s = CARD_SIZE,
+        bg = xml_escape(&theme.background),
+        col = xml_escape(col),
+        glyph = xml_escape(glyph),
+        fg = xml_escape(&theme.foreground),
+        title = xml_escape(title),
+        muted = xml_escape(&theme.muted),
+        sub = xml_escape(sub),
+    )
+}
+
 /// Renders one of the LCD keys while the New Agent / New Space Launcher Menu is open.
 pub fn render_new_agent_menu_slot_svg(
     slot_num: usize,

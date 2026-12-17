@@ -3,8 +3,9 @@ use crate::herdr_sync::parse_agents_config_js;
 use crate::renderer::{
     extract_nested_sprite, render_action_svg, render_agent_menu_slot_svg, render_agent_slot_svg,
     render_back_to_spaces_svg, render_new_agent_button_svg, render_new_agent_menu_slot_svg,
-    render_page_nav_svg, render_space_drill_card_svg, render_space_menu_slot_svg,
-    render_space_switcher_button_svg, render_urgent_svg, svg_to_data_uri,
+    render_page_nav_svg, render_space_action_menu_slot_svg, render_space_drill_card_svg,
+    render_space_menu_slot_svg, render_space_switcher_button_svg, render_urgent_svg,
+    svg_to_data_uri,
 };
 use crate::state::{
     AgentSnapshot, AppState, BrowseMode, DeckOverlay, HerdrSnapshot, HeroSnapshot, KnownAgentInfo,
@@ -358,7 +359,17 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     state.exit_space().await;
     assert!(state.drilled_space().await.is_none());
 
-    // 5. Offline card renders OPEN HERDR launcher!
+    // 5. Space Context Menu (long press on a Space -> Delete All with 2-tap confirm)
+    state.open_space_action_menu(sp.clone(), members.clone()).await;
+    assert!(matches!(state.get_overlay().await, DeckOverlay::SpaceActionMenu { confirm_delete_all: false, .. }));
+    let del_all_svg = render_space_action_menu_slot_svg(6, &sp, members.len(), false, &theme);
+    assert!(del_all_svg.contains("DELETE ALL"));
+    state.arm_space_delete_confirm().await;
+    let confirm_all_svg = render_space_action_menu_slot_svg(6, &sp, members.len(), true, &theme);
+    assert!(confirm_all_svg.contains("CONFIRM?"));
+    assert!(confirm_all_svg.contains("KILL ALL"));
+
+    // 6. Offline card renders OPEN HERDR launcher!
     let offline_svg = render_agent_slot_svg(None, 1, 0, 1, &theme, false);
     assert!(offline_svg.contains("OPEN HERDR"));
 }

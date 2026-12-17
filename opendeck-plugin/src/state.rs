@@ -188,6 +188,11 @@ pub enum DeckOverlay {
         agent: AgentSnapshot,
         confirm_delete: bool,
     },
+    SpaceActionMenu {
+        space: SpaceSnapshot,
+        members: Vec<AgentSnapshot>,
+        confirm_delete_all: bool,
+    },
     NewAgentMenu {
         space_id: Option<String>,
         space_name: String,
@@ -360,6 +365,30 @@ impl AppState {
             let mut guard = self.inner.write().await;
             if let DeckOverlay::AgentMenu { confirm_delete, .. } = &mut guard.overlay {
                 *confirm_delete = true;
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn open_space_action_menu(&self, space: SpaceSnapshot, members: Vec<AgentSnapshot>) {
+        {
+            let mut guard = self.inner.write().await;
+            guard.overlay = DeckOverlay::SpaceActionMenu {
+                space,
+                members,
+                confirm_delete_all: false,
+            };
+            guard.overlay_opened_at = Some(Instant::now());
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn arm_space_delete_confirm(&self) {
+        {
+            let mut guard = self.inner.write().await;
+            if let DeckOverlay::SpaceActionMenu { confirm_delete_all, .. } = &mut guard.overlay {
+                *confirm_delete_all = true;
                 guard.overlay_opened_at = Some(Instant::now());
             }
         }
@@ -1071,7 +1100,12 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
 
             if close_space {
                 if let Some(sid) = space_id {
-                    run_herdr_do(&bin, "space.close", Some(serde_json::json!({ "id": sid }).to_string())).await;
+                    run_herdr_do(
+                        &bin,
+                        "space.close",
+                        Some(serde_json::json!({ "id": sid, "confirmed": true }).to_string()),
+                    )
+                    .await;
                     return;
                 }
             }
@@ -1079,6 +1113,21 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
                 run_herdr_do(&bin, "pane.close", Some(serde_json::json!({ "pane": p }).to_string())).await;
             } else if let Some(t) = terminal {
                 run_herdr_do(&bin, "terminal.kill", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+            }
+        }
+        "space.close" => {
+            if let Some(sid) = payload
+                .get("id")
+                .or_else(|| payload.get("space"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                run_herdr_do(
+                    &bin,
+                    "space.close",
+                    Some(serde_json::json!({ "id": sid, "confirmed": true }).to_string()),
+                )
+                .await;
             }
         }
         "agent.zoom" => {

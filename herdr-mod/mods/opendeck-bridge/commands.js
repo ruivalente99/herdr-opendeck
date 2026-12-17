@@ -115,7 +115,7 @@ export async function executeDeckCommand(cmd, env) {
       const closeSpace = Boolean(payload.closeSpace);
       const spaceId = typeof payload.space === "string" && payload.space.trim() ? payload.space.trim() : null;
       if (closeSpace && spaceId) {
-        run("space.close", { id: spaceId });
+        run("space.close", { id: spaceId, confirmed: true });
         return true;
       }
       const pane = typeof payload.pane === "string" && payload.pane.trim() ? payload.pane.trim() : null;
@@ -126,6 +126,13 @@ export async function executeDeckCommand(cmd, env) {
       }
       if (!target) return false;
       run("terminal.kill", { terminal: String(target) });
+      return true;
+    }
+
+    case "space.close": {
+      const spaceId = typeof (payload.id ?? payload.space) === "string" ? String(payload.id ?? payload.space).trim() : "";
+      if (!spaceId) return false;
+      run("space.close", { id: spaceId, confirmed: true });
       return true;
     }
 
