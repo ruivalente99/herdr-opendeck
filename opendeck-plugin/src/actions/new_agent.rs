@@ -59,7 +59,20 @@ pub async fn render_instance(
     let theme = snapshot.as_ref().map(|s| s.theme.clone()).unwrap_or_else(ThemePalette::default);
     let (_space_id, space_name) = state.active_space().await;
     let menu_open = matches!(state.get_overlay().await, DeckOverlay::NewAgentMenu { .. });
-    let svg = render_new_agent_button_svg(&settings.provider, &space_name, menu_open, &theme, meta.connected);
+    let (icon_svg, icon_tint) = if settings.provider != "picker" && settings.provider != "shell" && settings.provider != "custom" {
+        state.provider_icon(&settings.provider).await
+    } else {
+        (None, false)
+    };
+    let svg = render_new_agent_button_svg(
+        &settings.provider,
+        icon_svg.as_deref(),
+        icon_tint,
+        &space_name,
+        menu_open,
+        &theme,
+        meta.connected,
+    );
     instance.set_title(Some(""), None).await?;
     instance.set_image(Some(svg_to_data_uri(&svg)), None).await
 }

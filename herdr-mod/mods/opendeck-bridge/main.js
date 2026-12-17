@@ -174,6 +174,7 @@ export default class OpenDeckBridge extends View {
           packConfig,
           sharedReader: (key) => shared(key),
         }),
+        resolveIconSvg: (iconPath) => this.cast.getCachedSprite(iconPath),
         now,
       }),
     };
@@ -193,6 +194,10 @@ export default class OpenDeckBridge extends View {
     const spritePaths = new Set();
     for (const a of snapshot.agents) {
       if (a.hero?.spritePath && !a.hero.svg) spritePaths.add(a.hero.spritePath);
+      if (a.programIconPath && !a.programIconSvg) spritePaths.add(a.programIconPath);
+    }
+    for (const k of snapshot.knownAgents ?? []) {
+      if (k.iconPath && !k.iconSvg) spritePaths.add(k.iconPath);
     }
     if (spritePaths.size > 0) {
       await Promise.all([...spritePaths].map((p) => this.cast.ensureSprite(p)));

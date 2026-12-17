@@ -164,14 +164,15 @@ fn snapshot_fingerprint(s: &HerdrSnapshot) -> String {
     parts.push(s.focused_address.clone().unwrap_or_default());
     for a in &s.agents {
         parts.push(format!(
-            "{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}:{}",
             a.address,
             a.status,
             a.focused,
             a.pinned,
             a.title,
             a.hero.id,
-            a.hero.svg.is_some()
+            a.hero.svg.is_some(),
+            a.program_icon_svg.is_some()
         ));
     }
     parts.join("|")
@@ -230,6 +231,7 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
 
     let pack_config = load_pack_config(cache, &home, &agents_mod);
     let theme = load_theme_palette(&home, layout_json.as_ref(), pack_config.as_ref(), dark);
+    let known_agents = parse_known_agents(cache, &home, &shared_json);
 
     let sort_mode = shared_json
         .get("agents.sort")
@@ -279,6 +281,12 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
                     .as_deref()
                     .map(|a| a == term.terminal)
                     .unwrap_or(false);
+                let (program_icon_svg, program_tint) = resolve_provider_icon(
+                    cache,
+                    &home,
+                    term.app.as_deref(),
+                    &known_agents,
+                );
 
                 agents.push(AgentSnapshot {
                     address: term.terminal.clone(),
@@ -292,6 +300,8 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
                     status: norm_status.to_string(),
                     mood,
                     program,
+                    program_icon_svg,
+                    program_tint,
                     model: None,
                     ctx: None,
                     focused,
@@ -320,7 +330,6 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
     }
 
     let pack_name = format_pack_title(&agents_mod, &layout_name);
-    let known_agents = parse_known_agents(&shared_json);
 
     Some(HerdrSnapshot {
         version: 1,
@@ -339,7 +348,41 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
     })
 }
 
-fn parse_known_agents(shared_json: &Value) -> Vec<KnownAgentInfo> {
+fn canonical_provider_key(raw: &str) -> &str {
+    match raw {
+        "claude-code" => "claude",
+        "agy" => "antigravity",
+        "openai-codex" => "codex",
+        "gemini-cli" => "gemini",
+        other => other,
+    }
+}
+
+fn resolve_provider_icon(
+    cache: &mut SyncCache,
+    home: &Path,
+    app: Option<&str>,
+    known_agents: &[KnownAgentInfo],
+) -> (Option<String>, bool) {
+    let Some(raw) = app.map(str::trim).filter(|s| !s.is_empty()) else {
+        return (None, false);
+    };
+    let lower = raw.to_lowercase();
+    let key = canonical_provider_key(&lower);
+    if let Some(found) = known_agents.iter().find(|k| k.key == key || k.key == lower) {
+        if found.icon_svg.is_some() {
+            return (found.icon_svg.clone(), found.tint);
+        }
+    }
+    let svg = load_sprite_cached(cache, &home.join("icons").join(format!("{}.svg", key)));
+    let tint = svg
+        .as_deref()
+        .map(|s| s.contains("currentColor"))
+        .unwrap_or(false);
+    (svg, tint)
+}
+
+fn parse_known_agents(cache: &mut SyncCache, home: &Path, shared_json: &Value) -> Vec<KnownAgentInfo> {
     let Some(map) = shared_json.get("new-menu.agents").and_then(Value::as_object) else {
         return Vec::new();
     };
@@ -361,6 +404,11 @@ fn parse_known_agents(shared_json: &Value) -> Vec<KnownAgentInfo> {
                 .filter_map(|v| v.as_str().map(str::to_string))
                 .collect();
             let installed = item.get("installed").and_then(Value::as_bool).unwrap_or(false);
+            let tint = item.get("tint").and_then(Value::as_bool).unwrap_or(false);
+            let icon_rel = item.get("icon").and_then(Value::as_str);
+            let icon_svg = icon_rel
+                .and_then(|rel| load_sprite_cached(cache, &home.join(rel)))
+                .or_else(|| load_sprite_cached(cache, &home.join("icons").join(format!("{}.svg", key))));
             if run.is_empty() {
                 return None;
             }
@@ -369,6 +417,8 @@ fn parse_known_agents(shared_json: &Value) -> Vec<KnownAgentInfo> {
                 name,
                 run,
                 installed,
+                icon_svg,
+                tint,
             })
         })
         .collect()

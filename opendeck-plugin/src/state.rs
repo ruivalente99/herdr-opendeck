@@ -103,6 +103,10 @@ pub struct AgentSnapshot {
     #[serde(default)]
     pub program: String,
     #[serde(default)]
+    pub program_icon_svg: Option<String>,
+    #[serde(default)]
+    pub program_tint: bool,
+    #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
     pub ctx: Option<u8>,
@@ -142,6 +146,10 @@ pub struct KnownAgentInfo {
     pub run: Vec<String>,
     #[serde(default)]
     pub installed: bool,
+    #[serde(default)]
+    pub icon_svg: Option<String>,
+    #[serde(default)]
+    pub tint: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -463,16 +471,38 @@ impl AppState {
                 break;
             }
             if !picked.iter().any(|p| p.key == key) {
+                let fallback_meta = known.iter().find(|k| k.key == key);
                 picked.push(KnownAgentInfo {
                     key: key.to_string(),
                     name: name.to_string(),
                     run,
                     installed: false,
+                    icon_svg: fallback_meta.and_then(|m| m.icon_svg.clone()),
+                    tint: fallback_meta.map(|m| m.tint).unwrap_or(false),
                 });
             }
         }
         picked.truncate(4);
         picked
+    }
+
+    pub async fn provider_icon(&self, provider_key: &str) -> (Option<String>, bool) {
+        let guard = self.inner.read().await;
+        let Some(snap) = &guard.snapshot else {
+            return (None, false);
+        };
+        let norm = provider_key.trim().to_lowercase();
+        let canonical = match norm.as_str() {
+            "agy" => "antigravity",
+            "claude-code" | "claude code" => "claude",
+            "openai-codex" => "codex",
+            "gemini-cli" => "gemini",
+            other => other,
+        };
+        if let Some(k) = snap.known_agents.iter().find(|k| k.key == canonical || k.key == norm) {
+            return (k.icon_svg.clone(), k.tint);
+        }
+        (None, false)
     }
 
     pub async fn page_meta(&self) -> PageMeta {

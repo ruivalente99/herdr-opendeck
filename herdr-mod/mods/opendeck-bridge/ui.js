@@ -66,7 +66,17 @@ function lcdKeyCard(slotIdx, agent, t, onFocus) {
     .on_click(() => onFocus(agent.address))
     .child(
       h_flex().w_full().items_center().justify_between()
-        .child(div().text_size(10.5).font_bold().text_color(t.muted).child(providerLabel))
+        .child(
+          h_flex().gap(4).items_center()
+            .when(Boolean(agent.programIconPath), (el) =>
+              el.child(
+                agent.programTint
+                  ? svg(agent.programIconPath).size(13).flex_none().text_color(t.foreground)
+                  : image(agent.programIconPath).w(13).h(13).flex_none(),
+              ),
+            )
+            .child(div().text_size(10.5).font_bold().text_color(t.muted).child(providerLabel)),
+        )
         .child(div().size(8).rounded(4).bg(color)),
     )
     .child(

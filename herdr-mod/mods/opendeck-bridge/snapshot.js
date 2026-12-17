@@ -165,6 +165,7 @@ export function buildSnapshot({
   statsByAddress,
   workingSinceByAddress,
   resolveHero,
+  resolveIconSvg,
   now = Date.now(),
 }) {
   const ordered = sortAgents(agentsList, spacesList, sortMode);
@@ -174,6 +175,7 @@ export function buildSnapshot({
     const workingSince = workingSinceByAddress?.[a.address] ?? now;
     const workingFor = status === "working" ? Math.max(0, now - workingSince) : 0;
     const hero = resolveHero(a.address);
+    const progIconPath = a.program?.icon ?? null;
     return {
       address: a.address,
       pane: a.pane ?? null,
@@ -186,6 +188,9 @@ export function buildSnapshot({
       status,
       mood: moodForAgent(status, workingFor, packConfig),
       program: a.program?.name ?? a.app ?? "Agent",
+      programIconPath: progIconPath,
+      programIconSvg: progIconPath && typeof resolveIconSvg === "function" ? resolveIconSvg(progIconPath) : null,
+      programTint: Boolean(a.program?.tint),
       model: stats.model ?? null,
       ctx: typeof stats.ctx === "number" ? stats.ctx : null,
       focused: Boolean(a.focused || (focusedInfo?.terminal && focusedInfo.terminal === a.address)),
@@ -215,6 +220,9 @@ export function buildSnapshot({
       name: k.name ?? k.key,
       run: k.run,
       installed: Boolean(k.installed),
+      iconPath: k.icon ?? null,
+      iconSvg: k.icon && typeof resolveIconSvg === "function" ? resolveIconSvg(k.icon) : null,
+      tint: Boolean(k.tint),
     }));
 
   return {

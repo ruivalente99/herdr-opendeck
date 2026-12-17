@@ -232,8 +232,22 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
         status: Some("working".to_string()),
     }];
     snap.known_agents = vec![
-        KnownAgentInfo { key: "claude".into(), name: "Claude Code".into(), run: vec!["claude".into()], installed: true },
-        KnownAgentInfo { key: "antigravity".into(), name: "Antigravity".into(), run: vec!["agy".into()], installed: true },
+        KnownAgentInfo {
+            key: "claude".into(),
+            name: "Claude Code".into(),
+            run: vec!["claude".into()],
+            installed: true,
+            icon_svg: Some(r##"<svg viewBox="0 0 24 24"><path fill="#D97757" d="M0 0h24v24H0z"/></svg>"##.into()),
+            tint: false,
+        },
+        KnownAgentInfo {
+            key: "antigravity".into(),
+            name: "Antigravity".into(),
+            run: vec!["agy".into()],
+            installed: true,
+            icon_svg: Some(r##"<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 22h20z"/></svg>"##.into()),
+            tint: true,
+        },
     ];
     state.update_snapshot(snap).await;
 
@@ -267,11 +281,13 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     let slot2_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", &providers, &theme);
     assert!(slot2_svg.contains("CLAUDE"));
     assert!(slot2_svg.contains("plutus-ios"));
+    assert!(slot2_svg.contains("#D97757"));
 
     let slot3_svg = render_new_agent_menu_slot_svg(3, "plutus-ios", &providers, &theme);
     assert!(slot3_svg.contains("AGY"));
+    assert!(!slot3_svg.contains("currentColor"));
 
-    let btn_svg = render_new_agent_button_svg("picker", "plutus-ios", false, &theme, true);
+    let btn_svg = render_new_agent_button_svg("picker", None, false, "plutus-ios", false, &theme, true);
     assert!(btn_svg.contains("NEW AGENT"));
     assert!(btn_svg.contains("plutus-ios"));
 

@@ -53,6 +53,58 @@ pub fn extract_nested_sprite(raw_svg: &str) -> Option<(String, String)> {
     Some((view_box, inner))
 }
 
+/// Embeds a vector provider SVG icon (Claude, Antigravity, Copilot, Pi, Codex, etc.) cleanly
+/// at `(x, y, size, size)`, resolving `currentColor` and preserving `fill-rule` for monochrome icons.
+pub fn embed_provider_icon(
+    raw_svg: &str,
+    tint: bool,
+    x: u32,
+    y: u32,
+    size: u32,
+    tint_color: &str,
+) -> Option<String> {
+    let start_tag = raw_svg.find("<svg")?;
+    let open_end = raw_svg[start_tag..].find('>')? + start_tag;
+    let close_tag = raw_svg.rfind("</svg>")?;
+    if close_tag <= open_end {
+        return None;
+    }
+
+    let header = &raw_svg[start_tag..=open_end];
+    let view_box = extract_attr(header, "viewBox").unwrap_or_else(|| "0 0 24 24".to_string());
+    let fill_rule = extract_attr(header, "fill-rule");
+    let root_fill = extract_attr(header, "fill");
+    let mut inner = strip_tag_block(&raw_svg[open_end + 1..close_tag], "title");
+    inner = inner.replace("currentColor", tint_color);
+
+    let use_tint = tint
+        || root_fill
+            .as_deref()
+            .map(|f| f.eq_ignore_ascii_case("currentColor"))
+            .unwrap_or(false);
+    let fill_attr = if use_tint {
+        format!(r#" fill="{}" color="{}""#, xml_escape(tint_color), xml_escape(tint_color))
+    } else if let Some(rf) = root_fill {
+        format!(r#" fill="{}""#, xml_escape(&rf))
+    } else {
+        String::new()
+    };
+    let rule_attr = fill_rule
+        .map(|r| format!(r#" fill-rule="{}""#, xml_escape(&r)))
+        .unwrap_or_default();
+
+    Some(format!(
+        r#"<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="{vb}"{fill_attr}{rule_attr}>{inner}</svg>"#,
+        x = x,
+        y = y,
+        size = size,
+        vb = xml_escape(&view_box),
+        fill_attr = fill_attr,
+        rule_attr = rule_attr,
+        inner = inner,
+    ))
+}
+
 fn extract_attr(tag: &str, name: &str) -> Option<String> {
     let needle = format!("{}=", name);
     let idx = tag.find(&needle)?;
@@ -223,10 +275,18 @@ pub fn render_agent_slot_svg(
         ),
     };
 
+    let provider_icon = agent
+        .program_icon_svg
+        .as_deref()
+        .and_then(|svg| embed_provider_icon(svg, agent.program_tint, 14, 10, 18, &theme.foreground));
+    let provider_x = if provider_icon.is_some() { 37 } else { 16 };
+    let provider_font = if provider_icon.is_some() { 15 } else { 16 };
+
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="{bw}"/>
-  <text x="16" y="25" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="{muted}">{provider}</text>
+  {provider_icon}
+  <text x="{px}" y="25" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="{pfs}" font-weight="800" fill="{muted}">{provider}</text>
   {status_indicator}
   {sprite_layer}
   <text x="72" y="132" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">{space}</text>
@@ -235,6 +295,9 @@ pub fn render_agent_slot_svg(
         bg = xml_escape(bg_fill),
         border = xml_escape(border_color),
         bw = border_width,
+        provider_icon = provider_icon.unwrap_or_default(),
+        px = provider_x,
+        pfs = provider_font,
         muted = xml_escape(&theme.muted),
         provider = xml_escape(&provider_label),
         status_indicator = status_indicator,
@@ -375,18 +438,29 @@ pub fn render_urgent_svg(
             )
         });
 
+    let provider_icon = urgent
+        .and_then(|a| {
+            a.program_icon_svg
+                .as_deref()
+                .and_then(|svg| embed_provider_icon(svg, a.program_tint, 13, 11, 17, &theme.foreground))
+        });
+    let provider_x = if provider_icon.is_some() { 34 } else { 15 };
+
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="6"/>
-  <text x="16" y="25" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="{col}">{provider}</text>
-  <rect x="90" y="10" width="42" height="22" rx="11" fill="{col}"/>
-  <text x="111" y="26" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="900" fill="#ffffff">{badge}</text>
+  {provider_icon}
+  <text x="{px}" y="25" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="{col}">{provider}</text>
+  <rect x="92" y="10" width="40" height="22" rx="11" fill="{col}"/>
+  <text x="112" y="26" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="900" fill="#ffffff">{badge}</text>
   {sprite}
   <text x="72" y="132" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">{space}</text>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(&theme.background),
         col = xml_escape(badge_color),
+        provider_icon = provider_icon.unwrap_or_default(),
+        px = provider_x,
         provider = xml_escape(&provider_label),
         badge = badge_text,
         sprite = sprite_layer,
@@ -585,16 +659,36 @@ pub fn render_new_agent_menu_slot_svg(
 
     let label = short_provider(&p.key);
     let col = if p.installed { &theme.done } else { &theme.accent };
+    let center_visual = p
+        .icon_svg
+        .as_deref()
+        .and_then(|svg| embed_provider_icon(svg, p.tint, 46, 18, 52, &theme.foreground))
+        .map(|icon| {
+            format!(
+                r#"{icon}
+  <text x="122" y="28" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="900" fill="{col}">+</text>"#,
+                icon = icon,
+                col = xml_escape(col),
+            )
+        })
+        .unwrap_or_else(|| {
+            format!(
+                r#"<text x="72" y="58" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{col}">+</text>"#,
+                col = xml_escape(col),
+            )
+        });
+
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="5"/>
-  <text x="72" y="58" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{col}">+</text>
-  <text x="72" y="98" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="900" fill="{fg}">{label}</text>
+  {center_visual}
+  <text x="72" y="98" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="900" fill="{fg}">{label}</text>
   <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{space}</text>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(&theme.background),
         col = xml_escape(col),
+        center_visual = center_visual,
         fg = xml_escape(&theme.foreground),
         label = xml_escape(&label),
         muted = xml_escape(&theme.muted),
@@ -602,9 +696,11 @@ pub fn render_new_agent_menu_slot_svg(
     )
 }
 
-/// Renders the dedicated "New Agent" button key (shows + NEW or + CLAUDE/AGY + active space name).
+/// Renders the dedicated "New Agent" button key (shows provider SVG icon or + NEW + active space name).
 pub fn render_new_agent_button_svg(
     provider_mode: &str,
+    provider_icon_svg: Option<&str>,
+    provider_tint: bool,
     space_name: &str,
     menu_open: bool,
     theme: &ThemePalette,
@@ -631,20 +727,38 @@ pub fn render_new_agent_button_svg(
     let title = match provider_mode {
         "" | "picker" => "NEW AGENT".to_string(),
         "shell" => "NEW SHELL".to_string(),
-        other => format!("+ {}", short_provider(other)),
+        other => short_provider(other),
     };
     let col = if connected { &theme.done } else { &theme.dim };
+
+    let top_visual = provider_icon_svg
+        .and_then(|svg| embed_provider_icon(svg, provider_tint, 47, 18, 50, &theme.foreground))
+        .map(|icon| {
+            format!(
+                r#"{icon}
+  <text x="122" y="28" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="900" fill="{col}">+</text>"#,
+                icon = icon,
+                col = xml_escape(col),
+            )
+        })
+        .unwrap_or_else(|| {
+            format!(
+                r#"<text x="72" y="62" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="900" fill="{col}">+</text>"#,
+                col = xml_escape(col),
+            )
+        });
 
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="5"/>
-  <text x="72" y="62" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="900" fill="{col}">+</text>
+  {top_visual}
   <text x="72" y="102" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="800" fill="{fg}">{title}</text>
   <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{space}</text>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(&theme.background),
         col = xml_escape(col),
+        top_visual = top_visual,
         fg = xml_escape(&theme.foreground),
         title = xml_escape(&title),
         muted = xml_escape(&theme.muted),
