@@ -1,0 +1,137 @@
+# herdr-opendeck
+
+Manage and monitor your **Herdr** AI agents from **OpenDeck** ([`nekename/OpenDeck`](https://github.com/nekename/OpenDeck)) and hardware stream controllers like the **Ajazz AKP03E** — complete with **live pixel-art character sprites** from your active Herdr theme pack (`herdr-star-wars`, `herdr-harry-potter`, `herdr-doomsday-heroes`, or any `herdr-common` pack), N-page pagination for unlimited agents, long-press context menus, one-tap agent launching, space/fleet switching, and rotary dial controls.
+
+---
+
+## Highlights
+
+- **Live Character Sprites on Hardware LCDs:** Automatically discovers your active Herdr theme pack (`Star Wars`, `Hogwarts`, `Doomsday Heroes`, or built-in pixel-art fallback heroes) and renders crisp `88×88` `crispEdges` character sprites alongside the agent provider (`CLAUDE`, `AGY`, `PI`, `CODEX`, `COPILOT`, etc.) and Space/Fleet name.
+- **Always-On Background Sync (Zero Windows Required):** The Rust OpenDeck plugin runs a native background sync loop (`herdr-app` + `~/.config/herdr-app/{shared,layouts,mods,themes}`) so creating, closing, or switching agents updates your deck automatically within ~800 ms — even when the Herdr bridge overlay is closed. Opening the Herdr `OpenDeck Bridge` mod upgrades the link to `< 5 ms` reactive push + live `ctx%` + an interactive AKP03E preview inside Herdr.
+- **N Pages × N Agents Pagination:** Browse any number of running agents with `Previous` / `Next` keys or a rotary dial, complete with a red `! N` alert badge whenever blocked agents sit on another page.
+- **Long-Press Agent Context Menu:** Hold any agent key (`≥ 550 ms`) to turn the 6 LCD keys into an interactive action menu for that agent: **`← BACK`**, **`⏎ APPROVE`**, **`^C STOP`**, **`★ PIN/UNPIN`**, **`⛶ ZOOM`**, and **`✕ DELETE`** (with two-tap **`CONFIRM?`** kill protection).
+- **One-Tap New Agent Launcher:** Dedicated **`New Agent in Space`** action opens a 6-key provider picker populated automatically from your installed Herdr agents (`Claude`, `AGY`, `Copilot`, `Pi`, `Codex`, `Shell`) or spawns a preset directly in the active Space/Fleet.
+- **Space / Fleet Switcher & Active Space Filter:** Dedicated **`Space / Fleet Switcher`** action opens a 6-key Space Switcher menu on tap and toggles **Active Space Only** filtering on hold.
+- **Auto-Closing Submenus:** All interactive deck menus (`Agent Menu`, `New Agent Launcher`, `Space Switcher`) automatically return to your live agents after 15 seconds of inactivity.
+
+---
+
+## Architecture
+
+```text
+┌───────────────────────────────────────┐                                ┌────────────────────────────────────────────┐
+│               Herdr App               │  Optional live push (< 5 ms)   │          OpenDeck Rust Plugin              │
+│   herdr-mod/mods/opendeck-bridge      │ ─────────────────────────────► │   com.ruivalente.herdr-deck.sdPlugin       │
+│                                       │  POST /api/state (sprites+ctx) │   (openaction v2.8 + Tokio + SVG engine)   │
+│  • Interactive AKP03E live preview    │  GET  /api/commands/poll       │                                            │
+│  • Optional compact status-bar pill   │ ◄───────────────────────────── │  • Native background auto-sync (~800 ms)   │
+│  • 8 built-in fallback pixel sprites  │                                │  • 144×144 crisp SVG LCD card renderer     │
+└───────────────────────────────────────┘                                │  • 7 OpenAction actions (Keypad + Encoder) │
+                                                                         │  • Interactive 6-key menus & pagination    │
+                                                                         └─────────────────────┬──────────────────────┘
+                                                                                               │ OpenAction WebSocket
+                                                                                               ▼
+                                                                                     ┌───────────────────────┐
+                                                                                     │     Ajazz AKP03E      │
+                                                                                     │  6 LCD · 3 Nav · 3 ⟳  │
+                                                                                     └───────────────────────┘
+```
+
+### Repository Structure
+
+```text
+herdr-opendeck/
+├── install.sh                                   # Builds Rust plugin & installs both OpenDeck plugin and Herdr mod
+├── package.json                                 # Root test, build, check, and install scripts
+├── README.md                                    # Project overview & Ajazz AKP03E setup guide
+├── CHANGELOG.md                                 # Release history
+├── CONTRIBUTING.md                              # Development & PR guidelines
+├── protocol/
+│   └── schema.md                                # Localhost HTTP JSON bridge protocol (v1)
+├── herdr-mod/                                   # Standalone Herdr Gallery mod package
+│   ├── README.md                                # Herdr mod documentation
+│   ├── RECIPE.md                                # Herdr Gallery specification card
+│   ├── keys.json                                # Optional Ctrl+Shift+O shortcut snippet
+│   ├── mods/opendeck-bridge/                    # Runtime GPUI JS mod + 8 fallback pixel-art SVG sprites
+│   └── test/opendeck-bridge.test.mjs            # Node.js unit test suite
+└── opendeck-plugin/                             # Native Rust OpenDeck / OpenAction plugin
+    ├── README.md                                # OpenDeck plugin & Property Inspector reference
+    ├── Cargo.toml                               # Rust crate manifest (`openaction = "2"`)
+    ├── src/                                     # Bridge server, native Herdr sync, SVG renderer, 7 actions, tests
+    └── plugin-bundle/
+        └── com.ruivalente.herdr-deck.sdPlugin/  # Ready-to-load OpenDeck bundle, icons & Property Inspectors
+```
+
+---
+
+## Recommended Ajazz AKP03E Layout
+
+### Top 2×3 LCD Keys (6 Keys)
+Drag **Herdr → Agent Slot** onto all 6 LCD keys (leave Slot set to **Auto from key position** to map `1–6` automatically):
+- **Tap:** Focus that agent in Herdr and bring Herdr to the front.
+- **Hold (≥ 550 ms):** Open the 6-key **Agent Context Menu** (`← BACK`, `⏎ APPROVE`, `^C STOP`, `★ PIN`, `⛶ ZOOM`, `✕ DELETE` → `CONFIRM?`).
+
+### Bottom 3 Physical Buttons
+| Button | Recommended Action | Tap | Hold |
+|---|---|---|---|
+| **Left** | `Agent Page Nav` (`Previous`) | Previous page (wraps across N pages) | Jump to Page 1 |
+| **Middle** | `New Agent in Space` *(or `Next Urgent Agent`)* | Open 6-key Provider Picker in active Space | Launch default installed agent |
+| **Right** | `Agent Page Nav` (`Next`) | Next page (shows red `! N` badge for off-page alerts) | Jump to Page 1 |
+
+### 3 Metal Rotary Dials (Knobs)
+Drag **Herdr → Herdr Rotary Dial** onto each knob:
+| Dial | Mode | Rotate | Press | Long Press |
+|---|---|---|---|---|
+| **Dial 1** | `Flip Agent Pages` | Previous / Next Page (`1..N`) | Jump to top Urgent Agent | Reset to Page 1 |
+| **Dial 2** | `Cycle Agents` | `agent.prev` / `agent.next` | Approve (`Enter`) | Interrupt (`Ctrl+C`) |
+| **Dial 3** | `Scroll Terminal` | Scroll history up / down | Scroll to bottom | Zoom Pane |
+
+*(You can also assign **Space / Fleet Switcher**, **Next Urgent Agent**, or **Agent Quick Action** to any key or secondary OpenDeck profile page.)*
+
+---
+
+## Quick Install (macOS & Linux)
+
+Prerequisites: **Rust** (`cargo`), **Herdr** (`herdr-app`), and **OpenDeck** (`nekename/OpenDeck`).
+
+```sh
+git clone https://github.com/ruivalente99/herdr-opendeck.git
+cd herdr-opendeck
+./install.sh
+```
+
+`install.sh` compiles the Rust plugin in release mode, installs `com.ruivalente.herdr-deck.sdPlugin` into OpenDeck's plugins directory (`~/Library/Application Support/opendeck/plugins/` on macOS, `~/.config/opendeck/plugins/` on Linux), installs `opendeck-bridge` into `~/.config/herdr-app/mods/opendeck-bridge`, and validates the mod with `herdr-app check`.
+
+Then:
+1. **Quit & reopen OpenDeck** (on macOS, quit from the menu bar icon so OpenDeck reloads the plugin binary).
+2. Drag actions from the **Herdr** category onto your Ajazz AKP03E (or any OpenDeck-compatible controller).
+3. *(Optional)* Open Command Palette in Herdr → **`OpenDeck Bridge`** whenever you want the live in-app preview or `< 5 ms` push with `ctx%`. Closing it seamlessly hands off to the plugin's native background sync.
+
+---
+
+## Component Docs
+
+- **Herdr Mod:** [`herdr-mod/README.md`](herdr-mod/README.md) · [`herdr-mod/RECIPE.md`](herdr-mod/RECIPE.md)
+- **OpenDeck Rust Plugin:** [`opendeck-plugin/README.md`](opendeck-plugin/README.md)
+- **Bridge Protocol:** [`protocol/schema.md`](protocol/schema.md)
+- **Contributing & Releases:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+## Development & Tests
+
+```sh
+# Run Herdr mod unit tests (Node.js)
+npm run test:mod
+
+# Run Rust OpenDeck plugin unit tests (Cargo)
+npm run test:plugin
+
+# Run full test suite
+npm test
+
+# Validate the Herdr mod with herdr-app
+npm run check:mod
+```
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).

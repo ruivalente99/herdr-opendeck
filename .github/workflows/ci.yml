@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  herdr-mod:
+    name: Herdr Mod Tests (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Herdr mod unit tests
+        run: npm run test:mod
+      - name: Validate JSON manifests
+        run: |
+          node -e 'JSON.parse(require("fs").readFileSync("herdr-mod/mods/opendeck-bridge/mod.json", "utf8"))'
+          node -e 'JSON.parse(require("fs").readFileSync("opendeck-plugin/plugin-bundle/com.ruivalente.herdr-deck.sdPlugin/manifest.json", "utf8"))'
+
+  opendeck-plugin:
+    name: OpenDeck Plugin (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust unit & bridge integration tests
+        run: cargo test --manifest-path opendeck-plugin/Cargo.toml
+      - name: Build release binary
+        run: cargo build --release --manifest-path opendeck-plugin/Cargo.toml
