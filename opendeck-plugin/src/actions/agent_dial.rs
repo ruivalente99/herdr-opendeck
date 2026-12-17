@@ -10,7 +10,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentDialSettings {
-    /// "page" | "agents" | "scroll" | "spaces" | "tabs"
+    /// "page" | "agents" | "scroll" | "spaces" | "tabs" | "zoom" | "panes"
     pub mode: String,
     /// Lines to scroll per rotary tick when mode == "scroll".
     pub scroll_lines: i32,
@@ -53,6 +53,8 @@ pub async fn render_instance(
         "scroll" => "Scroll\nTerminal".to_string(),
         "spaces" => "Spaces".to_string(),
         "tabs" => "Tabs".to_string(),
+        "zoom" => "Herdr\nZoom".to_string(),
+        "panes" => "Switch\nPanes".to_string(),
         _ => format!("Page\n{}/{}", meta.page + 1, meta.total_pages),
     };
     instance.set_title(Some(title), None).await
@@ -91,7 +93,7 @@ impl Action for AgentDialAction {
         _instance: &Instance,
         settings: &Self::Settings,
         ticks: i16,
-        _pressed: bool,
+        pressed: bool,
     ) -> OpenActionResult<()> {
         if ticks == 0 {
             return Ok(());
@@ -106,22 +108,54 @@ impl Action for AgentDialAction {
                 }
             }
             "scroll" => {
-                let lines = (ticks as i32) * settings.scroll_lines.max(1);
-                self.state
-                    .enqueue_command("terminal.scroll", json!({ "lines": lines }))
-                    .await;
+                if pressed {
+                    let pages = if step > 0 { 0.5 } else { -0.5 };
+                    self.state
+                        .enqueue_command("terminal.scroll", json!({ "pages": pages }))
+                        .await;
+                } else {
+                    let lines = (ticks as i32) * settings.scroll_lines.max(1);
+                    self.state
+                        .enqueue_command("terminal.scroll", json!({ "lines": lines }))
+                        .await;
+                }
             }
             "spaces" => {
-                let cmd = if step > 0 { "space.next" } else { "space.prev" };
+                let cmd = if pressed {
+                    if step > 0 { "tab.next" } else { "tab.prev" }
+                } else if step > 0 {
+                    "space.next"
+                } else {
+                    "space.prev"
+                };
                 self.state.enqueue_command(cmd, json!({})).await;
             }
             "tabs" => {
-                let cmd = if step > 0 { "tab.next" } else { "tab.prev" };
+                let cmd = if pressed {
+                    if step > 0 { "space.next" } else { "space.prev" }
+                } else if step > 0 {
+                    "tab.next"
+                } else {
+                    "tab.prev"
+                };
                 self.state.enqueue_command(cmd, json!({})).await;
             }
+            "zoom" => {
+                let cmd = if step > 0 { "app.zoom_in" } else { "app.zoom_out" };
+                self.state.enqueue_command(cmd, json!({})).await;
+            }
+            "panes" => {
+                let dir = if step > 0 { "right" } else { "left" };
+                self.state.enqueue_command("pane.go", json!({ "direction": dir })).await;
+            }
             _ => {
-                // Default "page": rotate flips across N agent pages cleanly!
-                self.state.step_page(step, settings.wrap).await;
+                if pressed {
+                    let cmd = if step > 0 { "space.next" } else { "space.prev" };
+                    self.state.enqueue_command(cmd, json!({})).await;
+                } else {
+                    self.state.close_overlay().await;
+                    self.state.step_page(step, settings.wrap).await;
+                }
             }
         }
         Ok(())
@@ -154,25 +188,38 @@ impl Action for AgentDialAction {
                 }
             }
             "spaces" => {
-                self.state.enqueue_command("pane.zoom", json!({})).await;
+                if held_ms >= 550 {
+                    self.state.toggle_space_filter().await;
+                } else {
+                    self.state.toggle_space_menu().await;
+                }
             }
             "tabs" => {
-                self.state.enqueue_command("agent.new", json!({})).await;
+                self.state.toggle_new_agent_menu().await;
+            }
+            "zoom" => {
+                self.state.enqueue_command("app.zoom_reset", json!({})).await;
+            }
+            "panes" => {
+                self.state.enqueue_command("pane.zoom", json!({})).await;
             }
             _ => {
-                // In "page" mode, click jumps to top urgent agent (or resets to page 1 if clear).
                 if held_ms >= 550 {
+                    self.state.close_overlay().await;
                     self.state.set_page(0).await;
                 } else if let Some(urgent) = self.state.urgent_agent().await {
                     if urgent.status == "blocked" || urgent.status == "done" {
+                        self.state.close_overlay().await;
                         self.state.jump_to_agent_page(&urgent.address).await;
                         self.state
                             .enqueue_command("agent.focus", json!({ "terminal": urgent.address, "raiseWindow": true }))
                             .await;
                     } else {
+                        self.state.close_overlay().await;
                         self.state.set_page(0).await;
                     }
                 } else {
+                    self.state.close_overlay().await;
                     self.state.set_page(0).await;
                 }
             }

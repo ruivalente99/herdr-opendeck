@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dial: Agent Control</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="pressAction">Short Press Action (Focused Agent)</label>
+    <select id="pressAction">
+      <option value="approve_enter">Approve (Send Enter)</option>
+      <option value="approve_yes">Approve (Send y + Enter)</option>
+      <option value="open_menu">Open 6-Key Agent Context Menu</option>
+      <option value="new_agent_menu">Open 6-Key New Agent Launcher</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="longPressAction">Long-Press Action (≥ 550 ms)</label>
+    <select id="longPressAction">
+      <option value="open_menu">Open 6-Key Agent Context Menu (Delete / Stop / Pin / Zoom)</option>
+      <option value="interrupt">Interrupt (Ctrl+C)</option>
+      <option value="escape">Send Escape</option>
+      <option value="zoom">Toggle Pane Zoom</option>
+    </select>
+    <div class="hint">Rotate cycles focus across your agents (agent.prev / agent.next). Hold + rotate adjusts Herdr app zoom.</div>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const pressEl = document.getElementById("pressAction");
+    const lpEl = document.getElementById("longPressAction");
+
+    HerdrPI.init(
+      { pressAction: "approve_enter", longPressAction: "open_menu" },
+      (s) => {
+        pressEl.value = s.pressAction || "approve_enter";
+        lpEl.value = s.longPressAction || "open_menu";
+      }
+    );
+
+    pressEl.addEventListener("change", () => HerdrPI.save({ pressAction: pressEl.value }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
+  </script>
+</body>
+</html>

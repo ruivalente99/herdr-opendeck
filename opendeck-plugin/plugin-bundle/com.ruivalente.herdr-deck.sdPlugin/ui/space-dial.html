@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dial: Spaces &amp; Tabs</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="primaryAxis">Primary Rotation Axis</label>
+    <select id="primaryAxis">
+      <option value="spaces">Rotate = Spaces / Hold+Rotate = Tabs</option>
+      <option value="tabs">Rotate = Tabs / Hold+Rotate = Spaces</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="pressAction">Short Press Action</label>
+    <select id="pressAction">
+      <option value="space_menu">Open 6-Key Space Switcher Menu</option>
+      <option value="new_agent_menu">Open 6-Key New Agent Launcher</option>
+      <option value="zoom">Toggle Pane Zoom</option>
+      <option value="space_filter">Toggle Active Space Filter</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="longPressAction">Long-Press Action (≥ 550 ms)</label>
+    <select id="longPressAction">
+      <option value="space_filter">Toggle Active Space Only Filter</option>
+      <option value="new_agent_menu">Open 6-Key New Agent Launcher</option>
+      <option value="zoom">Toggle Pane Zoom</option>
+      <option value="space_menu">Open 6-Key Space Switcher Menu</option>
+    </select>
+    <div class="hint">Designed for Ajazz AKP03E rotary knobs: control both Spaces and Tabs from a single dial.</div>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const axisEl = document.getElementById("primaryAxis");
+    const pressEl = document.getElementById("pressAction");
+    const lpEl = document.getElementById("longPressAction");
+
+    HerdrPI.init(
+      { primaryAxis: "spaces", pressAction: "space_menu", longPressAction: "space_filter" },
+      (s) => {
+        axisEl.value = s.primaryAxis || "spaces";
+        pressEl.value = s.pressAction || "space_menu";
+        lpEl.value = s.longPressAction || "space_filter";
+      }
+    );
+
+    axisEl.addEventListener("change", () => HerdrPI.save({ primaryAxis: axisEl.value }));
+    pressEl.addEventListener("change", () => HerdrPI.save({ pressAction: pressEl.value }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
+  </script>
+</body>
+</html>

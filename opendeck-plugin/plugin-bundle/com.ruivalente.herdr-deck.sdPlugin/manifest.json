@@ -123,21 +123,87 @@
     },
     {
       "UUID": "com.ruivalente.herdr-deck.agent-dial",
-      "Name": "Herdr Rotary Dial",
-      "Tooltip": "Rotary knob control for Ajazz AKP03E: flip agent pages, cycle agents, scroll terminal history, or navigate spaces & tabs.",
+      "Name": "Dial: Agent Pages",
+      "Tooltip": "Rotary dial for Ajazz AKP03E: flip agent pages (or switch modes: Agents, Scroll, Spaces, Tabs, Zoom, Panes). Press jumps to top Urgent agent.",
       "Icon": "assets/agent-dial",
       "Controllers": ["Encoder"],
       "PropertyInspectorPath": "ui/agent-dial.html",
       "Encoder": {
         "TriggerDescription": {
-          "Rotate": "Flip Page / Cycle / Scroll",
-          "Push": "Urgent / Approve / Bottom",
-          "LongTouch": "Page 1 / Zoom / Stop"
+          "Rotate": "Flip Agent Pages",
+          "Push": "Jump to Urgent Agent",
+          "LongTouch": "Reset to Page 1"
         }
       },
       "States": [
         {
           "Image": "assets/agent-dial",
+          "TitleAlignment": "middle",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.control-dial",
+      "Name": "Dial: Agent Control",
+      "Tooltip": "Rotary dial to cycle Herdr agents. Press to approve (Enter); hold to open the 6-key Agent Context Menu (Delete / Stop / Pin / Zoom).",
+      "Icon": "assets/control-dial",
+      "Controllers": ["Encoder"],
+      "PropertyInspectorPath": "ui/control-dial.html",
+      "Encoder": {
+        "TriggerDescription": {
+          "Rotate": "Cycle Agents",
+          "Push": "Approve (Enter)",
+          "LongTouch": "Open Agent Options Menu"
+        }
+      },
+      "States": [
+        {
+          "Image": "assets/control-dial",
+          "TitleAlignment": "middle",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.space-dial",
+      "Name": "Dial: Spaces & Tabs",
+      "Tooltip": "Rotary dial for Herdr Spaces & Tabs. Rotate switches Spaces (hold+rotate switches Tabs); press opens Space Switcher; hold toggles Active Space filter.",
+      "Icon": "assets/space-dial",
+      "Controllers": ["Encoder"],
+      "PropertyInspectorPath": "ui/space-dial.html",
+      "Encoder": {
+        "TriggerDescription": {
+          "Rotate": "Switch Spaces (Hold: Tabs)",
+          "Push": "Open Space Switcher",
+          "LongTouch": "Toggle Space Filter"
+        }
+      },
+      "States": [
+        {
+          "Image": "assets/space-dial",
+          "TitleAlignment": "middle",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.scroll-dial",
+      "Name": "Dial: Scroll & Zoom",
+      "Tooltip": "Rotary dial for terminal history scrolling & Herdr zoom. Rotate scrolls terminal (hold+rotate zooms); press jumps to bottom; hold toggles Pane Zoom.",
+      "Icon": "assets/scroll-dial",
+      "Controllers": ["Encoder"],
+      "PropertyInspectorPath": "ui/scroll-dial.html",
+      "Encoder": {
+        "TriggerDescription": {
+          "Rotate": "Scroll Terminal (Hold: Zoom)",
+          "Push": "Jump to Bottom",
+          "LongTouch": "Toggle Pane Zoom"
+        }
+      },
+      "States": [
+        {
+          "Image": "assets/scroll-dial",
           "TitleAlignment": "middle",
           "FontSize": 11
         }

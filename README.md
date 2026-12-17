@@ -79,14 +79,14 @@ Drag **Herdr → Agent Slot** onto all 6 LCD keys (leave Slot set to **Auto from
 | **Right** | `Agent Page Nav` (`Next`) | Next page (shows red `! N` badge for off-page alerts) | Jump to Page 1 |
 
 ### 3 Metal Rotary Dials (Knobs)
-Drag **Herdr → Herdr Rotary Dial** onto each knob:
-| Dial | Mode | Rotate | Press | Long Press |
-|---|---|---|---|---|
-| **Dial 1** | `Flip Agent Pages` | Previous / Next Page (`1..N`) | Jump to top Urgent Agent | Reset to Page 1 |
-| **Dial 2** | `Cycle Agents` | `agent.prev` / `agent.next` | Approve (`Enter`) | Interrupt (`Ctrl+C`) |
-| **Dial 3** | `Scroll Terminal` | Scroll history up / down | Scroll to bottom | Zoom Pane |
+Drag dedicated **Herdr** dial actions directly onto each Ajazz AKP03E knob:
+| Dial | Action | Rotate | Hold + Rotate | Press | Long Press |
+|---|---|---|---|---|---|
+| **Dial 1** | `Dial: Agent Pages` | Flip pages (`1..N`) | Switch Spaces | Jump to top Urgent Agent | Reset to Page 1 |
+| **Dial 2** | `Dial: Agent Control` *(or `Dial: Spaces & Tabs`)* | Cycle Agents (`prev`/`next`) | Herdr App Zoom | Approve (`Enter`) | Open 6-key Agent Context Menu |
+| **Dial 3** | `Dial: Scroll & Zoom` | Scroll terminal history | Herdr App Zoom / Fast Scroll | Jump to Bottom | Toggle Pane Zoom |
 
-*(You can also assign **Space / Fleet Switcher**, **Next Urgent Agent**, or **Agent Quick Action** to any key or secondary OpenDeck profile page.)*
+*(You can also assign **Dial: Spaces & Tabs** to control both Spaces and Tabs from a single knob, plus **Space / Fleet Switcher**, **Next Urgent Agent**, or **Agent Quick Action** on any key.)*
 
 ---
 

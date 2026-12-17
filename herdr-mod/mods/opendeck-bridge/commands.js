@@ -181,6 +181,27 @@ export async function executeDeckCommand(cmd, env) {
       run("pane.zoom");
       return true;
 
+    case "pane.go": {
+      const dir = payload.direction;
+      if (dir === "left" || dir === "right" || dir === "up" || dir === "down") {
+        run("pane.go", { direction: dir });
+        return true;
+      }
+      return false;
+    }
+
+    case "app.zoom_in":
+      run("app.zoom_in");
+      return true;
+
+    case "app.zoom_out":
+      run("app.zoom_out");
+      return true;
+
+    case "app.zoom_reset":
+      run("app.zoom_reset");
+      return true;
+
     case "app.theme.toggle": {
       const dark = Boolean(settings?.()?.dark);
       if (packConfig?.themes?.light && packConfig?.themes?.dark) {

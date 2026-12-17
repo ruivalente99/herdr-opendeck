@@ -10,8 +10,11 @@ mod tests;
 use actions::agent_action::QuickAgentAction;
 use actions::agent_dial::AgentDialAction;
 use actions::agent_slot::AgentSlotAction;
+use actions::control_dial::ControlDialAction;
 use actions::new_agent::NewAgentAction;
 use actions::page_nav::PageNavAction;
+use actions::scroll_dial::ScrollDialAction;
+use actions::space_dial::SpaceDialAction;
 use actions::space_switcher::SpaceSwitcherAction;
 use actions::urgent_agent::UrgentAgentAction;
 use log::{error, info, LevelFilter};
@@ -79,6 +82,9 @@ async fn main() -> OpenActionResult<()> {
     register_action(AgentDialAction { state: Arc::clone(&state) }).await;
     register_action(NewAgentAction { state: Arc::clone(&state) }).await;
     register_action(SpaceSwitcherAction { state: Arc::clone(&state) }).await;
+    register_action(SpaceDialAction { state: Arc::clone(&state) }).await;
+    register_action(ScrollDialAction { state: Arc::clone(&state) }).await;
+    register_action(ControlDialAction { state: Arc::clone(&state) }).await;
 
     info!("Starting Herdr OpenDeck plugin v{}", env!("CARGO_PKG_VERSION"));
     run(std::env::args().collect()).await

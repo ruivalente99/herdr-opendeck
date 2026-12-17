@@ -1,8 +1,11 @@
 pub mod agent_action;
 pub mod agent_dial;
 pub mod agent_slot;
+pub mod control_dial;
 pub mod new_agent;
 pub mod page_nav;
+pub mod scroll_dial;
+pub mod space_dial;
 pub mod space_switcher;
 pub mod urgent_agent;
 
@@ -17,6 +20,9 @@ pub const UUID_AGENT_ACTION: &str = "com.ruivalente.herdr-deck.agent-action";
 pub const UUID_AGENT_DIAL: &str = "com.ruivalente.herdr-deck.agent-dial";
 pub const UUID_NEW_AGENT: &str = "com.ruivalente.herdr-deck.new-agent";
 pub const UUID_SPACE_SWITCHER: &str = "com.ruivalente.herdr-deck.space-switcher";
+pub const UUID_SPACE_DIAL: &str = "com.ruivalente.herdr-deck.space-dial";
+pub const UUID_SCROLL_DIAL: &str = "com.ruivalente.herdr-deck.scroll-dial";
+pub const UUID_CONTROL_DIAL: &str = "com.ruivalente.herdr-deck.control-dial";
 
 /// Re-renders every currently visible OpenDeck action instance using the latest Herdr snapshot.
 pub async fn refresh_all_visible(state: &Arc<AppState>) {
@@ -81,5 +87,32 @@ pub async fn refresh_all_visible(state: &Arc<AppState>) {
             .and_then(|v| serde_json::from_value::<space_switcher::SpaceSwitcherSettings>(v).ok())
             .unwrap_or_default();
         let _ = space_switcher::render_instance(&instance, &settings, state).await;
+    }
+
+    for instance in visible_instances(UUID_SPACE_DIAL).await {
+        let settings = state
+            .get_instance_settings(&instance.instance_id)
+            .await
+            .and_then(|v| serde_json::from_value::<space_dial::SpaceDialSettings>(v).ok())
+            .unwrap_or_default();
+        let _ = space_dial::render_instance(&instance, &settings, state).await;
+    }
+
+    for instance in visible_instances(UUID_SCROLL_DIAL).await {
+        let settings = state
+            .get_instance_settings(&instance.instance_id)
+            .await
+            .and_then(|v| serde_json::from_value::<scroll_dial::ScrollDialSettings>(v).ok())
+            .unwrap_or_default();
+        let _ = scroll_dial::render_instance(&instance, &settings, state).await;
+    }
+
+    for instance in visible_instances(UUID_CONTROL_DIAL).await {
+        let settings = state
+            .get_instance_settings(&instance.instance_id)
+            .await
+            .and_then(|v| serde_json::from_value::<control_dial::ControlDialSettings>(v).ok())
+            .unwrap_or_default();
+        let _ = control_dial::render_instance(&instance, &settings, state).await;
     }
 }

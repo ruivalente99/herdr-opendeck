@@ -2,6 +2,16 @@
 
 All notable changes to `herdr-opendeck` are documented in this file.
 
+## [0.2.0] - 2026-12-17
+
+### Added
+- **3 Dedicated Rotary Dial Actions for Ajazz AKP03E (10 total actions):**
+  - `Dial: Agent Control` (`control-dial`) — rotate cycles agents, hold+rotate zooms Herdr, press approves (`Enter`), long press opens the 6-key Agent Context Menu for the focused agent.
+  - `Dial: Spaces & Tabs` (`space-dial`) — dual-axis knob (rotate switches Spaces, hold+rotate switches Tabs), press opens the 6-key Space Switcher, long press toggles Active Space Only filtering.
+  - `Dial: Scroll & Zoom` (`scroll-dial`) — rotate scrolls terminal history (with configurable speed & invert), hold+rotate adjusts Herdr zoom or half-page fast scroll, press jumps to bottom, long press toggles Pane Zoom.
+- Upgraded `Dial: Agent Pages` (`agent-dial`) with `zoom` and `panes` modes plus hold+rotate support.
+- Added `pane.go`, `app.zoom_in`, `app.zoom_out`, and `app.zoom_reset` commands across both the Herdr mod and Rust CLI fallback.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

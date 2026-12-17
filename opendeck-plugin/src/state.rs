@@ -406,6 +406,20 @@ impl AppState {
         self.inner.read().await.space_filter
     }
 
+    pub async fn focused_agent(&self) -> Option<AgentSnapshot> {
+        let guard = self.inner.read().await;
+        let snap = guard.snapshot.as_ref()?;
+        snap.agents
+            .iter()
+            .find(|a| a.focused)
+            .or_else(|| {
+                let addr = snap.focused_address.as_deref()?;
+                snap.agents.iter().find(|a| a.address == addr)
+            })
+            .or_else(|| snap.agents.first())
+            .cloned()
+    }
+
     pub async fn spaces_list(&self) -> Vec<SpaceSnapshot> {
         self.inner
             .read()
@@ -743,6 +757,14 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
         "tab.next" => run_herdr_do(&bin, "tab.next", None).await,
         "tab.prev" => run_herdr_do(&bin, "tab.prev", None).await,
         "pane.zoom" => run_herdr_do(&bin, "pane.zoom", None).await,
+        "pane.go" => {
+            if let Some(dir) = payload.get("direction").and_then(Value::as_str) {
+                run_herdr_do(&bin, "pane.go", Some(serde_json::json!({ "direction": dir }).to_string())).await;
+            }
+        }
+        "app.zoom_in" => run_herdr_do(&bin, "app.zoom_in", None).await,
+        "app.zoom_out" => run_herdr_do(&bin, "app.zoom_out", None).await,
+        "app.zoom_reset" => run_herdr_do(&bin, "app.zoom_reset", None).await,
         "agent.new" => {
             let mut args = serde_json::Map::new();
             if let Some(space) = payload.get("space").and_then(Value::as_str).filter(|s| !s.is_empty()) {

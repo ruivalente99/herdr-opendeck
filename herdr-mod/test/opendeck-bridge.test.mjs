@@ -226,4 +226,10 @@ test("executeDeckCommand dispatches focus, urgent, approve, interrupt, pin and t
   calls.length = 0;
   await executeDeckCommand({ type: "agent.new", payload: { space: "sp1", argv: ["agy"] } }, env);
   assert.deepEqual(calls[0], { name: "tab.new", args: { space: "sp1", argv: ["agy"] } });
+
+  calls.length = 0;
+  await executeDeckCommand({ type: "pane.go", payload: { direction: "right" } }, env);
+  await executeDeckCommand({ type: "app.zoom_in" }, env);
+  await executeDeckCommand({ type: "app.zoom_reset" }, env);
+  assert.deepEqual(calls.map((c) => c.name), ["pane.go", "app.zoom_in", "app.zoom_reset"]);
 });

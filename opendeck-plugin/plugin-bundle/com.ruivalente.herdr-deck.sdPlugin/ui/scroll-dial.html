@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dial: Terminal Scroll &amp; Zoom</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="number"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="linesPerTick">Lines per Rotary Tick</label>
+    <input id="linesPerTick" type="number" min="1" max="30" value="5" />
+  </div>
+
+  <div class="row">
+    <input id="invert" type="checkbox" />
+    <label for="invert">Invert scroll direction</label>
+  </div>
+
+  <div class="field">
+    <label for="pressedRotate">Hold + Rotate Action</label>
+    <select id="pressedRotate">
+      <option value="app_zoom">Herdr App Zoom In / Out</option>
+      <option value="fast_scroll">Fast Scroll (Half-Page Steps)</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="pressAction">Short Press Action</label>
+    <select id="pressAction">
+      <option value="bottom">Jump to Bottom of Terminal</option>
+      <option value="zoom">Toggle Pane Zoom</option>
+      <option value="top">Jump to Top of History</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="longPressAction">Long-Press Action (≥ 550 ms)</label>
+    <select id="longPressAction">
+      <option value="zoom">Toggle Pane Zoom</option>
+      <option value="zoom_reset">Reset Herdr App Zoom</option>
+      <option value="top">Jump to Top of History</option>
+    </select>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const linesEl = document.getElementById("linesPerTick");
+    const invEl = document.getElementById("invert");
+    const prEl = document.getElementById("pressedRotate");
+    const pressEl = document.getElementById("pressAction");
+    const lpEl = document.getElementById("longPressAction");
+
+    HerdrPI.init(
+      { linesPerTick: 5, invert: false, pressedRotate: "app_zoom", pressAction: "bottom", longPressAction: "zoom" },
+      (s) => {
+        linesEl.value = String(s.linesPerTick ?? 5);
+        invEl.checked = Boolean(s.invert);
+        prEl.value = s.pressedRotate || "app_zoom";
+        pressEl.value = s.pressAction || "bottom";
+        lpEl.value = s.longPressAction || "zoom";
+      }
+    );
+
+    linesEl.addEventListener("change", () => HerdrPI.save({ linesPerTick: Math.max(1, Math.min(30, Number(linesEl.value) || 5)) }));
+    invEl.addEventListener("change", () => HerdrPI.save({ invert: invEl.checked }));
+    prEl.addEventListener("change", () => HerdrPI.save({ pressedRotate: prEl.value }));
+    pressEl.addEventListener("change", () => HerdrPI.save({ pressAction: pressEl.value }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
+  </script>
+</body>
+</html>

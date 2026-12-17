@@ -13,7 +13,7 @@ A native Rust plugin built on the official [`openaction`](https://crates.io/crat
 
 ---
 
-## Available Actions (7 Actions)
+## Available Actions (10 Actions — 6 Keypad + 4 Encoder)
 
 | Action | UUID | Controller | Behavior |
 |---|---|---|---|
@@ -23,7 +23,10 @@ A native Rust plugin built on the official [`openaction`](https://crates.io/crat
 | **Space / Fleet Switcher** | `com.ruivalente.herdr-deck.space-switcher` | Keypad | Displays active Space/Fleet name + total space count. **Tap:** opens 6-key Space Switcher menu (`← BACK` + up to 5 spaces). **Hold:** toggles **Active Space Only** filter on Agent Slots. |
 | **Next Urgent Agent** | `com.ruivalente.herdr-deck.urgent-agent` | Keypad | Shows the top `blocked` (`Needs You`) or `done` agent sprite + alert badge count. **Tap:** focuses agent & jumps deck pagination to its page. **Hold:** approves (`Enter`). |
 | **Agent Quick Action** | `com.ruivalente.herdr-deck.agent-action` | Keypad | Dedicated 1-tap button for `Approve (Enter)`, `Send y+Enter`, `Interrupt (Ctrl+C)`, `Escape`, `Pin/Unpin`, `Zoom Pane`, `New Agent`, `Toggle Light/Dark Theme`, `Toggle Active Space Filter`, `Open Bomb Run`, `Open Doom Scroll`, `Open Bridge UI`, or any custom Herdr key (`keys.json` syntax). |
-| **Herdr Rotary Dial** | `com.ruivalente.herdr-deck.agent-dial` | Encoder | Controls rotary knobs (e.g. Ajazz AKP03E's 3 metal dials): **Flip Agent Pages**, **Cycle Agents**, **Scroll Terminal History**, **Switch Spaces**, or **Switch Tabs**, with distinct short-press and long-press actions. |
+| **Dial: Agent Pages** | `com.ruivalente.herdr-deck.agent-dial` | Encoder | Multi-mode rotary knob (defaults to flipping pages `1..N`, hold+rotate switches Spaces, press jumps to Urgent, hold resets to Page 1). Also supports `Agents`, `Scroll`, `Spaces`, `Tabs`, `Zoom`, and `Panes` modes. |
+| **Dial: Agent Control** | `com.ruivalente.herdr-deck.control-dial` | Encoder | Rotate cycles agent focus (`agent.prev` / `agent.next`), hold+rotate adjusts Herdr zoom, short press approves (`Enter`), long press opens the 6-key **Agent Context Menu** for the focused agent (or interrupts). |
+| **Dial: Spaces & Tabs** | `com.ruivalente.herdr-deck.space-dial` | Encoder | Dual-axis knob: rotate switches **Spaces** and hold+rotate switches **Tabs** (swappable). Short press opens the 6-key **Space Switcher**; long press toggles **Active Space Only** filtering. |
+| **Dial: Scroll & Zoom** | `com.ruivalente.herdr-deck.scroll-dial` | Encoder | Rotate smoothly scrolls terminal history (configurable lines/tick & invert), hold+rotate adjusts Herdr zoom (or half-page fast scroll), short press jumps to bottom, long press toggles **Pane Zoom**. |
 
 ---
 

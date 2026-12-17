@@ -159,5 +159,7 @@ Called by the Herdr mod's `View.close()` lifecycle hook so the Rust plugin immed
 | `space.next` / `space.prev` | `{}` | Switches active space |
 | `tab.next` / `tab.prev` | `{}` | Switches active tab |
 | `pane.zoom` | `{}` | Toggles `pane.zoom` |
+| `pane.go` | `{ direction: "left" \| "right" \| "up" \| "down" }` | Moves focus to the neighboring pane |
+| `app.zoom_in` / `app.zoom_out` / `app.zoom_reset` | `{}` | Adjusts or resets Herdr UI/terminal zoom |
 | `app.theme.toggle` | `{}` | Toggles Light/Dark theme for the active pack |
 | `mod.open` | `{ name }` | Opens a Herdr mod (e.g. `bomb-run`, `doom-scroll`, `opendeck-bridge`) |
