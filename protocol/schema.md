@@ -176,4 +176,6 @@ Truncates `plugin.log` and `crash.log` and clears the in-memory `recentErrors` b
 | `pane.go` | `{ direction: "left" \| "right" \| "up" \| "down" }` | Moves focus to the neighboring pane |
 | `app.zoom_in` / `app.zoom_out` / `app.zoom_reset` | `{}` | Adjusts or resets Herdr UI/terminal zoom |
 | `app.theme.toggle` | `{}` | Toggles Light/Dark theme for the active pack |
-| `mod.open` | `{ name }` | Opens a Herdr mod (e.g. `bomb-run`, `doom-scroll`, `opendeck-bridge`) |
+| `mod.open` | `{ name }` | Opens a Herdr mod (e.g. `usage-radar`, `agent-tuner`, `bomb-run`, `doom-scroll`, `opendeck-bridge`) |
+| `mod.command` | `{ command }` | Fires a mod command (e.g. `agent-tuner.preset-deep`, `agent-tuner.effort-up`) |
+| `terminal.send_text` | `{ text, terminal? }` | Sends slash command / text via `hc send` (e.g. `/compact`) |
