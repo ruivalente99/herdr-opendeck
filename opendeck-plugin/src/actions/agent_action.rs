@@ -83,6 +83,11 @@ impl Action for QuickAgentAction {
     }
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+        if !self.state.page_meta().await.connected {
+            self.state.launch_herdr_app();
+            let _ = instance.show_ok().await;
+            return Ok(());
+        }
         match settings.action.as_str() {
             "approve_enter" => {
                 self.state

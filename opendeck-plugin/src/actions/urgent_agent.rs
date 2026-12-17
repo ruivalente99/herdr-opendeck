@@ -81,6 +81,11 @@ impl Action for UrgentAgentAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
+        if !self.state.page_meta().await.connected {
+            self.state.launch_herdr_app();
+            let _ = instance.show_ok().await;
+            return Ok(());
+        }
         let Some(urgent) = self.state.urgent_agent().await else {
             self.state
                 .enqueue_command("agent.urgent", json!({ "raiseWindow": settings.raise_window }))

@@ -6,7 +6,9 @@ All notable changes to `herdr-opendeck` are documented in this file.
 
 ### Added
 - **Deck-Agnostic Grid & Pagination:** Slot coordinates now read actual device column counts via `openaction::get_connected_devices()`, and `pageSize = 0` automatically matches the number of visible `Agent Slot` keys on any OpenDeck controller (Ajazz AKP03E, Stream Deck Mini/MK.2/XL, etc.).
-- **Optional Space / Fleet Drill-Down Mode (`Browse Mode`):** Configure `Group by Space / Fleet` in `Agent Slot` settings (or toggle via `Agent Quick Action` → `Toggle Browse Mode`) to display Spaces/Fleets first; tapping a Space drills into all agents inside it with a `← SPACES` return key on Slot 1.
+- **Optional Space / Fleet Drill-Down Mode (`Browse Mode`):** Configure `Group by Space / Fleet` in `Agent Slot` settings (or toggle via `Agent Quick Action` → `Toggle Browse Mode`) to display Spaces/Fleets first when 2+ spaces exist; automatically displays agents directly when only a single space is open.
+- **Auto-Close Empty Space on Delete:** Deleting the last remaining agent in a Space closes the Space automatically via `space.close`.
+- **Offline "Open Herdr" Launcher Keys:** When Herdr is closed, deck keys render Herdr's official icon with `OPEN HERDR` and launch Herdr directly on tap.
 
 ### Changed
 - **Redesigned `144×144` Agent Slot Card UI:**

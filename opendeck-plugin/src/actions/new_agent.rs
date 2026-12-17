@@ -112,6 +112,11 @@ impl Action for NewAgentAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
+        if !self.state.page_meta().await.connected {
+            self.state.launch_herdr_app();
+            let _ = instance.show_ok().await;
+            return Ok(());
+        }
         let is_picker = settings.provider.is_empty() || settings.provider == "picker";
 
         // Picker mode: tap opens/closes the 6-key provider launcher; long press launches default installed agent!

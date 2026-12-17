@@ -315,18 +315,40 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     assert_eq!(state.toggle_space_filter().await, true);
     assert_eq!(state.is_space_filter_active().await, true);
 
-    // 4. Optional Browse Mode: Group by Space / Fleet drill-down
+    // 4. Optional Browse Mode: single space automatically stays in Agents mode; 2+ spaces enable Space drill-down!
     state.set_browse_mode(BrowseMode::Spaces).await;
     assert_eq!(state.browse_mode().await, BrowseMode::Spaces);
+    assert_eq!(state.should_group_by_spaces().await, false);
+
+    // Add a 2nd space -> Space grouping activates automatically!
+    let mut snap2 = sample_snapshot(3);
+    snap2.agents[0].space = Some("sp1".to_string());
+    snap2.agents[1].space = Some("sp2".to_string());
+    snap2.agents[2].space = Some("sp2".to_string());
+    snap2.spaces = vec![
+        SpaceSnapshot { id: "sp1".into(), index: 1, name: "plutus-ios".into(), active: true, status: Some("working".into()) },
+        SpaceSnapshot { id: "sp2".into(), index: 2, name: "git".into(), active: false, status: Some("idle".into()) },
+    ];
+    state.update_snapshot(snap2).await;
+    assert_eq!(state.should_group_by_spaces().await, true);
+
+    // Deleting the sole agent in sp1 should close sp1; sp2 has 2 agents so should NOT close sp2.
+    assert_eq!(state.is_last_agent_in_space("t1", Some("sp1")).await, true);
+    assert_eq!(state.is_last_agent_in_space("t2", Some("sp2")).await, false);
+
     let (sp, members) = state.space_for_slot(1).await.unwrap();
     let drill_card = render_space_drill_card_svg(Some((&sp, &members)), 1, 0, 1, &theme, true);
     assert!(drill_card.contains("plutus-io"));
 
     state.enter_space(sp.id.clone()).await;
     assert_eq!(state.drilled_space().await.unwrap().id, "sp1");
-    let back_svg = render_back_to_spaces_svg(&sp.name, 2, &theme);
+    let back_svg = render_back_to_spaces_svg(&sp.name, 1, &theme);
     assert!(back_svg.contains("SPACES"));
-    assert!(back_svg.contains("2 AGENTS"));
+    assert!(back_svg.contains("1 AGENTS"));
     state.exit_space().await;
     assert!(state.drilled_space().await.is_none());
+
+    // 5. Offline card renders OPEN HERDR launcher!
+    let offline_svg = render_agent_slot_svg(None, 1, 0, 1, &theme, false);
+    assert!(offline_svg.contains("OPEN HERDR"));
 }

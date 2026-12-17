@@ -85,6 +85,11 @@ impl Action for SpaceSwitcherAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
+        if !self.state.page_meta().await.connected {
+            self.state.launch_herdr_app();
+            let _ = instance.show_ok().await;
+            return Ok(());
+        }
         let action = if held_ms >= 550 {
             settings.long_press_action.as_str()
         } else {

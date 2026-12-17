@@ -94,7 +94,9 @@ pub async fn render_instance(
             render_space_menu_slot_svg(slot_num, &spaces, &theme)
         }
         DeckOverlay::None => {
-            if state.browse_mode().await == BrowseMode::Spaces {
+            if !meta.connected {
+                render_agent_slot_svg(None, slot_num, meta.page, meta.total_pages, &theme, false)
+            } else if state.should_group_by_spaces().await {
                 if let Some(drilled) = state.drilled_space().await {
                     if slot_num == 1 {
                         render_back_to_spaces_svg(&drilled.name, meta.agent_count, &theme)
@@ -178,6 +180,11 @@ impl Action for AgentSlotAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
+        if !self.state.page_meta().await.connected {
+            self.state.launch_herdr_app();
+            let _ = instance.show_ok().await;
+            return Ok(());
+        }
         let slot_num = resolve_slot_number(settings, instance).await;
         let overlay = self.state.get_overlay().await;
 
@@ -221,12 +228,24 @@ impl Action for AgentSlotAction {
                     if !confirm_delete {
                         self.state.arm_delete_confirm().await;
                     } else {
+                        let close_space = self
+                            .state
+                            .is_last_agent_in_space(&agent.address, agent.space.as_deref())
+                            .await;
                         self.state
                             .enqueue_command(
                                 "agent.delete",
-                                json!({ "terminal": agent.address, "pane": agent.pane }),
+                                json!({
+                                    "terminal": agent.address,
+                                    "pane": agent.pane,
+                                    "space": agent.space,
+                                    "closeSpace": close_space,
+                                }),
                             )
                             .await;
+                        if close_space {
+                            self.state.exit_space().await;
+                        }
                         self.state.close_overlay().await;
                         let _ = instance.show_ok().await;
                     }
@@ -307,9 +326,9 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 3. Handle Space / Fleet Drill-Down Mode (when browse_mode == Spaces)
+        // 3. Handle Space / Fleet Drill-Down Mode (only when 2+ spaces exist; single space opens directly in Agents mode)
         let threshold = settings.long_press_ms.max(250);
-        if self.state.browse_mode().await == BrowseMode::Spaces {
+        if self.state.should_group_by_spaces().await {
             if self.state.drilled_space().await.is_some() {
                 if slot_num == 1 {
                     self.state.exit_space().await;
@@ -396,9 +415,24 @@ impl AgentSlotAction {
                         .await;
                 }
                 "delete" => {
-                    self.state
-                        .enqueue_command("agent.delete", json!({ "terminal": agent.address, "pane": agent.pane }))
+                    let close_space = self
+                        .state
+                        .is_last_agent_in_space(&agent.address, agent.space.as_deref())
                         .await;
+                    self.state
+                        .enqueue_command(
+                            "agent.delete",
+                            json!({
+                                "terminal": agent.address,
+                                "pane": agent.pane,
+                                "space": agent.space,
+                                "closeSpace": close_space,
+                            }),
+                        )
+                        .await;
+                    if close_space {
+                        self.state.exit_space().await;
+                    }
                 }
                 _ => {}
             }

@@ -220,6 +220,10 @@ test("executeDeckCommand dispatches focus, urgent, approve, interrupt, pin and t
   assert.deepEqual(calls[0], { name: "pane.close", args: { pane: "p2" } });
 
   calls.length = 0;
+  await executeDeckCommand({ type: "agent.delete", payload: { terminal: "t2", pane: "p2", space: "sp1", closeSpace: true } }, env);
+  assert.deepEqual(calls[0], { name: "space.close", args: { id: "sp1" } });
+
+  calls.length = 0;
   await executeDeckCommand({ type: "agent.delete", payload: { terminal: "t2" } }, env);
   assert.deepEqual(calls[0], { name: "terminal.kill", args: { terminal: "t2" } });
 

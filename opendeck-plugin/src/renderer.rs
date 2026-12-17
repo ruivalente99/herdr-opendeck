@@ -174,6 +174,42 @@ fn tab_display_label(agent: &AgentSnapshot) -> String {
     truncate_chars(&agent.hero.name, 15)
 }
 
+/// Renders the "OPEN HERDR" launch button with Herdr's official icon when Herdr is closed.
+pub fn render_open_herdr_svg(theme: &ThemePalette) -> String {
+    let icon_layer = crate::herdr_sync::herdr_icon_data_uri()
+        .map(|uri| {
+            format!(
+                r#"<defs><clipPath id="herdr-icon-clip"><rect x="34" y="16" width="76" height="76" rx="18"/></clipPath></defs>
+  <image href="{uri}" x="34" y="16" width="76" height="76" clip-path="url(#herdr-icon-clip)"/>"#,
+                uri = uri
+            )
+        })
+        .unwrap_or_else(|| {
+            format!(
+                r#"<rect x="36" y="18" width="72" height="72" rx="18" fill="{surf}" stroke="{acc}" stroke-width="3"/>
+  <text x="72" y="68" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="900" fill="{fg}">H</text>"#,
+                surf = xml_escape(&theme.surface),
+                acc = xml_escape(&theme.accent),
+                fg = xml_escape(&theme.foreground),
+            )
+        });
+
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="4"/>
+  {icon_layer}
+  <text x="72" y="114" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="900" fill="{fg}">OPEN HERDR</text>
+  <text x="72" y="131" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="{muted}">TAP TO LAUNCH</text>
+</svg>"##,
+        s = CARD_SIZE,
+        bg = xml_escape(&theme.background),
+        border = xml_escape(&theme.accent),
+        icon_layer = icon_layer,
+        fg = xml_escape(&theme.foreground),
+        muted = xml_escape(&theme.muted),
+    )
+}
+
 /// Renders an LCD key card for an Agent Slot (deck-agnostic 144x144):
 /// - Top: larger provider icon + Space/Fleet name + status badge
 /// - Middle: Tab title / name
@@ -186,15 +222,17 @@ pub fn render_agent_slot_svg(
     theme: &ThemePalette,
     connected: bool,
 ) -> String {
+    if !connected {
+        return render_open_herdr_svg(theme);
+    }
+
     let Some(agent) = agent else {
-        let subtitle = if connected { "EMPTY" } else { "OFFLINE" };
-        let dot_color = if connected { &theme.dim } else { &theme.blocked };
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="3" y="3" width="138" height="138" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
   <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="800" fill="{dim}">{slot}</text>
-  <circle cx="38" cy="98" r="5" fill="{dot}"/>
-  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">{sub}</text>
+  <circle cx="38" cy="98" r="5" fill="{dim}"/>
+  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">EMPTY</text>
   <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{dim}">{p}/{tp}</text>
 </svg>"##,
             s = CARD_SIZE,
@@ -202,9 +240,7 @@ pub fn render_agent_slot_svg(
             border = xml_escape(&theme.border),
             muted = xml_escape(&theme.muted),
             dim = xml_escape(&theme.dim),
-            dot = xml_escape(dot_color),
             slot = slot_num,
-            sub = subtitle,
             p = page + 1,
             tp = total_pages.max(1),
         );
@@ -399,7 +435,7 @@ pub fn render_urgent_svg(
     connected: bool,
 ) -> String {
     if !connected {
-        return render_action_svg("offline", Some("HERDR OFFLINE"), None, theme, false);
+        return render_open_herdr_svg(theme);
     }
 
     if blocked_count == 0 && done_count == 0 {
@@ -500,6 +536,9 @@ pub fn render_action_svg(
     theme: &ThemePalette,
     connected: bool,
 ) -> String {
+    if !connected {
+        return render_open_herdr_svg(theme);
+    }
     let (glyph, default_label, accent): (&str, &str, &str) = match action_kind {
         "approve_enter" => ("⏎", "APPROVE", &theme.done),
         "approve_yes" => ("Y⏎", "SEND YES", &theme.done),
@@ -730,6 +769,9 @@ pub fn render_new_agent_button_svg(
     theme: &ThemePalette,
     connected: bool,
 ) -> String {
+    if !connected {
+        return render_open_herdr_svg(theme);
+    }
     let space = truncate_chars(space_name, 12);
     if menu_open {
         return format!(
@@ -860,6 +902,9 @@ pub fn render_space_switcher_button_svg(
     theme: &ThemePalette,
     connected: bool,
 ) -> String {
+    if !connected {
+        return render_open_herdr_svg(theme);
+    }
     let name = truncate_chars(space_name, 11);
     let border = if menu_open || filter_active {
         &theme.accent
@@ -906,15 +951,17 @@ pub fn render_space_drill_card_svg(
     theme: &ThemePalette,
     connected: bool,
 ) -> String {
+    if !connected {
+        return render_open_herdr_svg(theme);
+    }
+
     let Some((space, members)) = space else {
-        let subtitle = if connected { "EMPTY" } else { "OFFLINE" };
-        let dot_color = if connected { &theme.dim } else { &theme.blocked };
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="3" y="3" width="138" height="138" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
   <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="{dim}">{slot}</text>
-  <circle cx="38" cy="98" r="5" fill="{dot}"/>
-  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">{sub}</text>
+  <circle cx="38" cy="98" r="5" fill="{dim}"/>
+  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">EMPTY</text>
   <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{dim}">{p}/{tp}</text>
 </svg>"##,
             s = CARD_SIZE,
@@ -922,9 +969,7 @@ pub fn render_space_drill_card_svg(
             border = xml_escape(&theme.border),
             muted = xml_escape(&theme.muted),
             dim = xml_escape(&theme.dim),
-            dot = xml_escape(dot_color),
             slot = slot_num,
-            sub = subtitle,
             p = page + 1,
             tp = total_pages.max(1),
         );

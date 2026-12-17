@@ -112,6 +112,12 @@ export async function executeDeckCommand(cmd, env) {
     }
 
     case "agent.delete": {
+      const closeSpace = Boolean(payload.closeSpace);
+      const spaceId = typeof payload.space === "string" && payload.space.trim() ? payload.space.trim() : null;
+      if (closeSpace && spaceId) {
+        run("space.close", { id: spaceId });
+        return true;
+      }
       const pane = typeof payload.pane === "string" && payload.pane.trim() ? payload.pane.trim() : null;
       const target = payload.terminal ?? focused()?.terminal;
       if (pane) {

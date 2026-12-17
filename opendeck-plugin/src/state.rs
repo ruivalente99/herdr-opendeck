@@ -456,8 +456,51 @@ impl AppState {
         next
     }
 
+    #[cfg(test)]
     pub async fn browse_mode(&self) -> BrowseMode {
         self.inner.read().await.browse_mode.clone()
+    }
+
+    /// True only when BrowseMode::Spaces is enabled AND there are 2+ spaces in Herdr.
+    /// When only 0 or 1 space exists, the deck automatically displays agents directly.
+    pub async fn should_group_by_spaces(&self) -> bool {
+        let guard = self.inner.read().await;
+        effective_space_grouping_locked(&guard)
+    }
+
+    /// Returns true if `address` is the only remaining agent in `space_id`.
+    pub async fn is_last_agent_in_space(&self, address: &str, space_id: Option<&str>) -> bool {
+        let Some(sid) = space_id.filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        let guard = self.inner.read().await;
+        let Some(snap) = &guard.snapshot else {
+            return false;
+        };
+        let others = snap
+            .agents
+            .iter()
+            .filter(|a| a.space.as_deref() == Some(sid) && a.address != address)
+            .count();
+        others == 0
+    }
+
+    /// Launches the Herdr desktop app when a deck key is pressed while Herdr is closed.
+    pub fn launch_herdr_app(&self) {
+        tokio::spawn(async {
+            #[cfg(target_os = "macos")]
+            {
+                let res = tokio::process::Command::new("/usr/bin/open")
+                    .args(["-a", "Herdr"])
+                    .output()
+                    .await;
+                if res.map(|o| o.status.success()).unwrap_or(false) {
+                    return;
+                }
+            }
+            let bin = crate::herdr_sync::resolve_herdr_app_bin();
+            let _ = tokio::process::Command::new(bin).spawn();
+        });
     }
 
     pub async fn drilled_space(&self) -> Option<SpaceSnapshot> {
@@ -835,11 +878,23 @@ fn is_connected_locked(guard: &DeckInner) -> bool {
         .unwrap_or(false)
 }
 
+fn effective_space_grouping_locked(guard: &DeckInner) -> bool {
+    if guard.browse_mode != BrowseMode::Spaces {
+        return false;
+    }
+    let space_count = guard
+        .snapshot
+        .as_ref()
+        .map(|s| s.spaces.len())
+        .unwrap_or(0);
+    space_count > 1
+}
+
 fn visible_agents_locked(guard: &DeckInner) -> Vec<AgentSnapshot> {
     let Some(snap) = &guard.snapshot else {
         return Vec::new();
     };
-    if guard.browse_mode == BrowseMode::Spaces {
+    if effective_space_grouping_locked(guard) {
         if let Some(drilled_id) = guard.drilled_space_id.as_deref() {
             return snap
                 .agents
@@ -869,7 +924,7 @@ fn visible_agents_locked(guard: &DeckInner) -> Vec<AgentSnapshot> {
 }
 
 fn total_pages_locked(guard: &DeckInner) -> usize {
-    if guard.browse_mode == BrowseMode::Spaces {
+    if effective_space_grouping_locked(guard) {
         if guard.drilled_space_id.is_some() {
             let count = visible_agents_locked(guard).len();
             let per_page = guard.page_size.saturating_sub(1).max(1);
@@ -977,6 +1032,15 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
         }
         "agent.delete" => {
             let pane = payload.get("pane").and_then(Value::as_str).filter(|s| !s.is_empty());
+            let close_space = payload.get("closeSpace").and_then(Value::as_bool).unwrap_or(false);
+            let space_id = payload.get("space").and_then(Value::as_str).filter(|s| !s.is_empty());
+
+            if close_space {
+                if let Some(sid) = space_id {
+                    run_herdr_do(&bin, "space.close", Some(serde_json::json!({ "id": sid }).to_string())).await;
+                    return;
+                }
+            }
             if let Some(p) = pane {
                 run_herdr_do(&bin, "pane.close", Some(serde_json::json!({ "pane": p }).to_string())).await;
             } else if let Some(t) = terminal {

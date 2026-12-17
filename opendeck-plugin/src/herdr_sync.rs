@@ -1,3 +1,5 @@
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use crate::state::{
     AgentSnapshot, AppState, HerdrSnapshot, HeroSnapshot, KnownAgentInfo, PackInfo, SpaceSnapshot,
     ThemePalette,
@@ -7,9 +9,26 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::process::Command;
+
+static HERDR_ICON_DATA_URI: OnceLock<Option<String>> = OnceLock::new();
+
+/// Loads Herdr's official icon (`~/.config/herdr-app/frame/welcome/herdr.png`) once as a PNG data URI
+/// for the "Open Herdr" key shown when Herdr is closed.
+pub fn herdr_icon_data_uri() -> Option<&'static str> {
+    HERDR_ICON_DATA_URI
+        .get_or_init(|| {
+            let home = resolve_herdr_home()?;
+            let bytes = std::fs::read(home.join("frame/welcome/herdr.png")).ok()?;
+            if bytes.is_empty() {
+                return None;
+            }
+            Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+        })
+        .as_deref()
+}
 
 /// Resolves the `herdr-app` binary path even when OpenDeck is launched from macOS Finder/Dock
 /// without `~/.local/bin` or Homebrew in `PATH`.
