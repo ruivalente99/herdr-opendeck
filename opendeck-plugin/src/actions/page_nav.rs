@@ -1,6 +1,6 @@
 use crate::actions::UUID_PAGE_NAV;
 use crate::renderer::{render_page_nav_svg, svg_to_data_uri};
-use crate::state::{AppState, DEFAULT_PAGE_SIZE, ThemePalette};
+use crate::state::{AppState, ThemePalette};
 use async_trait::async_trait;
 use openaction::{Action, Instance, OpenActionResult};
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ pub struct PageNavSettings {
     pub direction: String,
     /// Wrap from last page back to page 1 (and vice versa).
     pub wrap: bool,
-    /// Number of agent slots per page (6 for Ajazz AKP03E).
+    /// 0 = auto-detect from visible Agent Slots on any deck, or explicit 1..32 override.
     pub page_size: usize,
 }
 
@@ -23,7 +23,7 @@ impl Default for PageNavSettings {
         Self {
             direction: "next".to_string(),
             wrap: true,
-            page_size: DEFAULT_PAGE_SIZE,
+            page_size: 0,
         }
     }
 }
@@ -61,6 +61,8 @@ impl Action for PageNavAction {
     async fn will_appear(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         if settings.page_size > 0 {
             self.state.set_page_size(settings.page_size).await;
+        } else {
+            self.state.clear_explicit_page_size().await;
         }
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;
@@ -76,6 +78,8 @@ impl Action for PageNavAction {
     async fn did_receive_settings(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         if settings.page_size > 0 {
             self.state.set_page_size(settings.page_size).await;
+        } else {
+            self.state.clear_explicit_page_size().await;
         }
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;

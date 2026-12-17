@@ -15,9 +15,9 @@
 </head>
 <body>
   <div class="field">
-    <label for="slot">Agent Slot (on active page)</label>
+    <label for="slot">Slot Position (on active page)</label>
     <select id="slot">
-      <option value="0">Auto from key position (Ajazz AKP03E 1–6)</option>
+      <option value="0">Auto from deck grid position (any OpenDeck device)</option>
       <option value="1">Slot 1</option>
       <option value="2">Slot 2</option>
       <option value="3">Slot 3</option>
@@ -26,8 +26,25 @@
       <option value="6">Slot 6</option>
       <option value="7">Slot 7</option>
       <option value="8">Slot 8</option>
+      <option value="9">Slot 9</option>
+      <option value="10">Slot 10</option>
+      <option value="11">Slot 11</option>
+      <option value="12">Slot 12</option>
+      <option value="13">Slot 13</option>
+      <option value="14">Slot 14</option>
+      <option value="15">Slot 15</option>
     </select>
-    <div class="hint">Tap focuses this agent in Herdr. Shows the active Herdr theme pack character sprite + live status + ctx%.</div>
+    <div class="hint">Automatically adapts to any controller layout (Ajazz AKP03E 3×2, Stream Deck MK.2 5×3, XL 8×4, etc.).</div>
+  </div>
+
+  <div class="field">
+    <label for="browseMode">Browse Mode (Optional Space / Fleet Grouping)</label>
+    <select id="browseMode">
+      <option value="">Keep current deck mode</option>
+      <option value="agents">All Agents (flat list across spaces)</option>
+      <option value="spaces">Group by Space / Fleet (tap a Space to show its agents)</option>
+    </select>
+    <div class="hint">In "Group by Space / Fleet" mode, your keys show each Space; tapping a Space opens all agents inside it with a "← SPACES" back key on Slot 1.</div>
   </div>
 
   <div class="field">
@@ -58,14 +75,16 @@
   <script src="pi-common.js"></script>
   <script>
     const slotEl = document.getElementById("slot");
+    const browseEl = document.getElementById("browseMode");
     const lpEl = document.getElementById("longPressAction");
     const msEl = document.getElementById("longPressMs");
     const raiseEl = document.getElementById("raiseWindow");
 
     HerdrPI.init(
-      { slot: 0, longPressAction: "open_menu", longPressMs: 550, raiseWindow: true },
+      { slot: 0, browseMode: "", longPressAction: "open_menu", longPressMs: 550, raiseWindow: true },
       (s) => {
         slotEl.value = String(s.slot ?? 0);
+        browseEl.value = s.browseMode || "";
         lpEl.value = s.longPressAction || "open_menu";
         msEl.value = String(s.longPressMs ?? 550);
         raiseEl.checked = s.raiseWindow !== false;
@@ -73,6 +92,7 @@
     );
 
     slotEl.addEventListener("change", () => HerdrPI.save({ slot: Number(slotEl.value) }));
+    browseEl.addEventListener("change", () => HerdrPI.save({ browseMode: browseEl.value }));
     lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
     msEl.addEventListener("change", () => HerdrPI.save({ longPressMs: Math.max(250, Number(msEl.value) || 550) }));
     raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));

@@ -2,6 +2,18 @@
 
 All notable changes to `herdr-opendeck` are documented in this file.
 
+## [0.3.0] - 2026-12-17
+
+### Added
+- **Deck-Agnostic Grid & Pagination:** Slot coordinates now read actual device column counts via `openaction::get_connected_devices()`, and `pageSize = 0` automatically matches the number of visible `Agent Slot` keys on any OpenDeck controller (Ajazz AKP03E, Stream Deck Mini/MK.2/XL, etc.).
+- **Optional Space / Fleet Drill-Down Mode (`Browse Mode`):** Configure `Group by Space / Fleet` in `Agent Slot` settings (or toggle via `Agent Quick Action` → `Toggle Browse Mode`) to display Spaces/Fleets first; tapping a Space drills into all agents inside it with a `← SPACES` return key on Slot 1.
+
+### Changed
+- **Redesigned `144×144` Agent Slot Card UI:**
+  - Top row: larger `26×26` official provider SVG icon alongside the Space/Fleet name and status indicator.
+  - Middle row: live Tab name / title.
+  - Bottom area: oversized `120×120` head-and-torso bust crop (`clipPath` waist crop) of the active theme-pack pixel-art sprite, automatically falling back to a large `68×68` official agent provider SVG icon when no character sprite is present.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

@@ -158,7 +158,34 @@ fn short_provider(raw: &str) -> String {
     }
 }
 
-/// Renders an LCD key card for an Agent Slot: big pixel-art sprite + provider + space/fleet.
+fn tab_display_label(agent: &AgentSnapshot) -> String {
+    let tab_clean = agent.tab_name.trim();
+    let title_clean = agent.title.trim();
+    let prog_clean = agent.program.trim();
+
+    // Prefer an explicit user/live title when it isn't just repeating the program name or bare index.
+    if !title_clean.is_empty()
+        && !title_clean.eq_ignore_ascii_case(prog_clean)
+        && !title_clean.eq_ignore_ascii_case(&short_provider(prog_clean))
+    {
+        return truncate_chars(title_clean, 14);
+    }
+    if !tab_clean.is_empty() {
+        if tab_clean.chars().all(|c| c.is_ascii_digit()) {
+            return format!("Tab {}", tab_clean);
+        }
+        return truncate_chars(tab_clean, 14);
+    }
+    if agent.tab_index > 0 {
+        return format!("Tab {}", agent.tab_index);
+    }
+    truncate_chars(&agent.hero.name, 14)
+}
+
+/// Renders an LCD key card for an Agent Slot (deck-agnostic 144x144):
+/// - Top: larger provider icon + Space/Fleet name + status badge
+/// - Middle: Tab title / name
+/// - Bottom: oversized head+torso bust crop of character sprite (or large provider icon when no sprite)
 pub fn render_agent_slot_svg(
     agent: Option<&AgentSnapshot>,
     slot_num: usize,
@@ -212,98 +239,102 @@ pub fn render_agent_slot_svg(
     };
     let bg_fill = if agent.focused { &theme.surface } else { &theme.background };
 
-    let provider_label = short_provider(&agent.program);
     let space_raw = if !agent.space_name.trim().is_empty() {
         agent.space_name.trim()
-    } else if !agent.title.trim().is_empty() {
-        agent.title.trim()
     } else {
         agent.address.trim()
     };
-    let space_label = truncate_chars(space_raw, 12);
+    let space_label = truncate_chars(space_raw, 9);
+    let tab_label = tab_display_label(agent);
+    let provider_short = short_provider(&agent.program);
 
-    let sprite_layer = agent
+    // Bigger provider icon (26x26) right next to the Space/Fleet name at the top.
+    let top_provider_icon = agent
+        .program_icon_svg
+        .as_deref()
+        .and_then(|svg| embed_provider_icon(svg, agent.program_tint, 12, 10, 26, &theme.foreground));
+    let space_x = if top_provider_icon.is_some() { 43 } else { 14 };
+
+    // Bottom hero visual: oversized head+torso bust crop (120x120 clipped at waist by card frame),
+    // or large official provider icon (68x68) if the agent has no character sprite!
+    let bottom_visual = agent
         .hero
         .svg
         .as_deref()
         .and_then(extract_nested_sprite)
         .map(|(vb, inner)| {
             format!(
-                r#"<svg x="28" y="25" width="88" height="88" viewBox="{vb}" shape-rendering="crispEdges">{inner}</svg>"#,
+                r#"<g clip-path="url(#card-clip)"><svg x="12" y="56" width="120" height="120" viewBox="{vb}" shape-rendering="crispEdges">{inner}</svg></g>"#,
                 vb = xml_escape(&vb),
                 inner = inner
             )
         })
+        .or_else(|| {
+            agent
+                .program_icon_svg
+                .as_deref()
+                .and_then(|svg| embed_provider_icon(svg, agent.program_tint, 38, 64, 68, &theme.foreground))
+        })
         .unwrap_or_else(|| {
-            let initial = agent
-                .hero
-                .name
-                .chars()
-                .next()
-                .or_else(|| provider_label.chars().next())
-                .unwrap_or('A')
-                .to_uppercase()
-                .to_string();
             format!(
-                r#"<circle cx="72" cy="69" r="34" fill="{surf}" stroke="{col}" stroke-width="4"/>
-<text x="72" y="81" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800" fill="{fg}">{init}</text>"#,
+                r#"<rect x="26" y="70" width="92" height="44" rx="12" fill="{surf}" stroke="{col}" stroke-width="2.5"/>
+<text x="72" y="99" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="900" fill="{fg}">{prov}</text>"#,
                 surf = xml_escape(&theme.surface),
                 col = xml_escape(status_color),
                 fg = xml_escape(&theme.foreground),
-                init = xml_escape(&initial),
+                prov = xml_escape(&provider_short),
             )
         });
 
     let status_indicator = match agent.status.as_str() {
         "blocked" => format!(
-            r##"<circle cx="122" cy="20" r="11" fill="{col}"/>
-<text x="122" y="25" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="900" fill="#ffffff">!</text>"##,
+            r##"<circle cx="124" cy="22" r="11" fill="{col}"/>
+<text x="124" y="27" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="900" fill="#ffffff">!</text>"##,
             col = xml_escape(&theme.blocked),
         ),
         "done" => format!(
-            r##"<circle cx="122" cy="20" r="10" fill="{col}"/>
-<text x="122" y="25" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="900" fill="#0b0f17">✓</text>"##,
+            r##"<circle cx="124" cy="22" r="10" fill="{col}"/>
+<text x="124" y="27" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="900" fill="#0b0f17">✓</text>"##,
             col = xml_escape(&theme.done),
         ),
         "working" => format!(
-            r#"<circle cx="122" cy="19" r="7" fill="{col}"/>"#,
+            r#"<circle cx="126" cy="22" r="7" fill="{col}"/>"#,
             col = xml_escape(&theme.working),
         ),
         _ => format!(
-            r#"<circle cx="122" cy="19" r="5" fill="{col}"/>"#,
+            r#"<circle cx="126" cy="22" r="5" fill="{col}"/>"#,
             col = xml_escape(&theme.dim),
         ),
     };
 
-    let provider_icon = agent
-        .program_icon_svg
-        .as_deref()
-        .and_then(|svg| embed_provider_icon(svg, agent.program_tint, 14, 10, 18, &theme.foreground));
-    let provider_x = if provider_icon.is_some() { 37 } else { 16 };
-    let provider_font = if provider_icon.is_some() { 15 } else { 16 };
-
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
-  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="{bw}"/>
-  {provider_icon}
-  <text x="{px}" y="25" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="{pfs}" font-weight="800" fill="{muted}">{provider}</text>
+  <defs>
+    <clipPath id="card-clip">
+      <rect x="7" y="7" width="130" height="130" rx="15"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}"/>
+  {bottom_visual}
+  <rect x="4" y="4" width="136" height="52" rx="16" fill="{bg}" fill-opacity="0.88"/>
+  {top_provider_icon}
+  <text x="{sx}" y="29" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" fill="{fg}">{space}</text>
   {status_indicator}
-  {sprite_layer}
-  <text x="72" y="132" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">{space}</text>
+  <text x="72" y="51" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{tab}</text>
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="none" stroke="{border}" stroke-width="{bw}"/>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(bg_fill),
-        border = xml_escape(border_color),
-        bw = border_width,
-        provider_icon = provider_icon.unwrap_or_default(),
-        px = provider_x,
-        pfs = provider_font,
-        muted = xml_escape(&theme.muted),
-        provider = xml_escape(&provider_label),
-        status_indicator = status_indicator,
-        sprite_layer = sprite_layer,
+        bottom_visual = bottom_visual,
+        top_provider_icon = top_provider_icon.unwrap_or_default(),
+        sx = space_x,
         fg = xml_escape(&theme.foreground),
         space = xml_escape(&space_label),
+        status_indicator = status_indicator,
+        muted = xml_escape(&theme.muted),
+        tab = xml_escape(&tab_label),
+        border = xml_escape(border_color),
+        bw = border_width,
     )
 }
 
@@ -487,6 +518,7 @@ pub fn render_action_svg(
         "new_agent" => ("+", "NEW AGENT", &theme.accent),
         "theme_toggle" => ("◐", "THEME", &theme.accent),
         "space_filter" => ("⏣", "SPACE FILTER", &theme.accent),
+        "browse_mode" => ("⊞", "BY SPACE", &theme.accent),
         "bomb_run" => ("💣", "BOMB RUN", &theme.done),
         "doom_scroll" => ("▶", "DOOM SCROLL", &theme.accent),
         "open_bridge" => ("⌘", "DECK UI", &theme.accent),
@@ -869,5 +901,153 @@ pub fn render_space_switcher_button_svg(
         name = xml_escape(&name),
         muted = xml_escape(&theme.muted),
         sub = sub,
+    )
+}
+
+/// Renders a Space/Fleet card on an Agent Slot when Browse Mode == "spaces" (root level).
+/// Tapping opens all agents inside that Space/Fleet.
+pub fn render_space_drill_card_svg(
+    space: Option<(&SpaceSnapshot, &[AgentSnapshot])>,
+    slot_num: usize,
+    page: usize,
+    total_pages: usize,
+    theme: &ThemePalette,
+    connected: bool,
+) -> String {
+    let Some((space, members)) = space else {
+        let subtitle = if connected { "EMPTY" } else { "OFFLINE" };
+        let dot_color = if connected { &theme.dim } else { &theme.blocked };
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="3" y="3" width="138" height="138" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
+  <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="{dim}">{slot}</text>
+  <circle cx="38" cy="98" r="5" fill="{dot}"/>
+  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">{sub}</text>
+  <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{dim}">{p}/{tp}</text>
+</svg>"##,
+            s = CARD_SIZE,
+            bg = xml_escape(&theme.background),
+            border = xml_escape(&theme.border),
+            muted = xml_escape(&theme.muted),
+            dim = xml_escape(&theme.dim),
+            dot = xml_escape(dot_color),
+            slot = slot_num,
+            sub = subtitle,
+            p = page + 1,
+            tp = total_pages.max(1),
+        );
+    };
+
+    let blocked = members.iter().filter(|a| a.status == "blocked").count();
+    let status = space.status.as_deref().unwrap_or("idle");
+    let (scol, _, _) = status_visuals(status, theme);
+    let border = if blocked > 0 {
+        theme.blocked.as_str()
+    } else if space.active {
+        theme.accent.as_str()
+    } else if !members.is_empty() {
+        scol
+    } else {
+        theme.border.as_str()
+    };
+    let bw = if blocked > 0 { "7" } else if space.active { "6" } else { "4" };
+    let bg = if space.active { &theme.surface } else { &theme.background };
+    let name = truncate_chars(&space.name, 10);
+    let count_text = if members.len() == 1 {
+        "1 AGENT".to_string()
+    } else {
+        format!("{} AGENTS", members.len())
+    };
+
+    let lead = members
+        .iter()
+        .find(|a| a.status == "blocked")
+        .or_else(|| members.iter().find(|a| a.focused))
+        .or_else(|| members.first());
+
+    let bottom_visual = lead
+        .and_then(|a| a.hero.svg.as_deref().and_then(extract_nested_sprite))
+        .map(|(vb, inner)| {
+            format!(
+                r#"<g clip-path="url(#space-clip)"><svg x="18" y="60" width="108" height="108" viewBox="{vb}" shape-rendering="crispEdges">{inner}</svg></g>"#,
+                vb = xml_escape(&vb),
+                inner = inner
+            )
+        })
+        .or_else(|| {
+            lead.and_then(|a| {
+                a.program_icon_svg
+                    .as_deref()
+                    .and_then(|svg| embed_provider_icon(svg, a.program_tint, 44, 68, 56, &theme.foreground))
+            })
+        })
+        .unwrap_or_else(|| {
+            format!(
+                r#"<text x="72" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{dim}">#{idx}</text>"#,
+                dim = xml_escape(&theme.dim),
+                idx = space.index,
+            )
+        });
+
+    let top_badge = if blocked > 0 {
+        format!(
+            r##"<rect x="92" y="10" width="40" height="22" rx="11" fill="{blk}"/>
+<text x="112" y="26" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="900" fill="#ffffff">! {cnt}</text>"##,
+            blk = xml_escape(&theme.blocked),
+            cnt = blocked,
+        )
+    } else {
+        format!(
+            r#"<circle cx="124" cy="22" r="7" fill="{col}"/>"#,
+            col = xml_escape(scol),
+        )
+    };
+
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <defs>
+    <clipPath id="space-clip">
+      <rect x="7" y="7" width="130" height="130" rx="15"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}"/>
+  {bottom_visual}
+  <rect x="4" y="4" width="136" height="54" rx="16" fill="{bg}" fill-opacity="0.90"/>
+  <text x="14" y="30" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" fill="{fg}">{name}</text>
+  {top_badge}
+  <text x="14" y="51" text-anchor="start" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{muted}">{count}</text>
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="none" stroke="{border}" stroke-width="{bw}"/>
+</svg>"##,
+        s = CARD_SIZE,
+        bg = xml_escape(bg),
+        bottom_visual = bottom_visual,
+        fg = xml_escape(&theme.foreground),
+        name = xml_escape(&name),
+        top_badge = top_badge,
+        muted = xml_escape(&theme.muted),
+        count = count_text,
+        border = xml_escape(border),
+        bw = bw,
+    )
+}
+
+/// Renders Slot 1 ("<- SPACES") when drilled inside a Space/Fleet.
+pub fn render_back_to_spaces_svg(space_name: &str, agent_count: usize, theme: &ThemePalette) -> String {
+    let name = truncate_chars(space_name, 11);
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{accent}" stroke-width="5"/>
+  <text x="72" y="56" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900" fill="{accent}">←</text>
+  <text x="72" y="88" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="{fg}">SPACES</text>
+  <text x="72" y="112" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="{accent}">{name}</text>
+  <text x="72" y="131" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="{muted}">{cnt} AGENTS</text>
+</svg>"##,
+        s = CARD_SIZE,
+        surface = xml_escape(&theme.surface),
+        accent = xml_escape(&theme.accent),
+        fg = xml_escape(&theme.foreground),
+        name = xml_escape(&name),
+        muted = xml_escape(&theme.muted),
+        cnt = agent_count,
     )
 }

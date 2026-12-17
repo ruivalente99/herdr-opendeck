@@ -11,17 +11,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::process::Command;
 
-const FALLBACK_HEROES: &[(&str, &str)] = &[
-    ("atlas", "Atlas"),
-    ("nova", "Nova"),
-    ("byte", "Byte"),
-    ("spark", "Spark"),
-    ("cipher", "Cipher"),
-    ("echo", "Echo"),
-    ("pulse", "Pulse"),
-    ("orbit", "Orbit"),
-];
-
 /// Resolves the `herdr-app` binary path even when OpenDeck is launched from macOS Finder/Dock
 /// without `~/.local/bin` or Homebrew in `PATH`.
 pub fn resolve_herdr_app_bin() -> PathBuf {
@@ -274,7 +263,7 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
                             None
                         }
                     })
-                    .unwrap_or_else(|| program.clone());
+                    .unwrap_or_else(|| format!("Tab {}", tab_idx + 1));
 
                 let focused = status
                     .agent
@@ -567,14 +556,13 @@ fn resolve_hero(
         }
     }
 
-    let (id, name) = FALLBACK_HEROES[deterministic_index(address, FALLBACK_HEROES.len())];
-    let rel = format!("mods/opendeck-bridge/sprites/{}.svg", id);
-    let svg = load_sprite_cached(cache, &home.join(&rel));
+    // No themed character pack active -> leave svg as None so the renderer displays the
+    // agent provider's official icon prominently instead of a generic placeholder.
     HeroSnapshot {
-        id: id.to_string(),
-        name: name.to_string(),
-        sprite_path: Some(rel),
-        svg,
+        id: String::new(),
+        name: String::new(),
+        sprite_path: None,
+        svg: None,
     }
 }
 

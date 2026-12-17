@@ -115,6 +115,9 @@ impl Action for QuickAgentAction {
             "space_filter" => {
                 self.state.toggle_space_filter().await;
             }
+            "browse_mode" => {
+                self.state.toggle_browse_mode().await;
+            }
             "bomb_run" => {
                 self.state
                     .enqueue_command("mod.open", json!({ "name": "bomb-run" }))

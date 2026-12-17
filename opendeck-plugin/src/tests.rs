@@ -2,12 +2,12 @@ use crate::bridge::spawn_bridge_server;
 use crate::herdr_sync::parse_agents_config_js;
 use crate::renderer::{
     extract_nested_sprite, render_action_svg, render_agent_menu_slot_svg, render_agent_slot_svg,
-    render_new_agent_button_svg, render_new_agent_menu_slot_svg, render_page_nav_svg,
-    render_space_menu_slot_svg, render_space_switcher_button_svg, render_urgent_svg,
-    svg_to_data_uri,
+    render_back_to_spaces_svg, render_new_agent_button_svg, render_new_agent_menu_slot_svg,
+    render_page_nav_svg, render_space_drill_card_svg, render_space_menu_slot_svg,
+    render_space_switcher_button_svg, render_urgent_svg, svg_to_data_uri,
 };
 use crate::state::{
-    AgentSnapshot, AppState, DeckOverlay, HerdrSnapshot, HeroSnapshot, KnownAgentInfo,
+    AgentSnapshot, AppState, BrowseMode, DeckOverlay, HerdrSnapshot, HeroSnapshot, KnownAgentInfo,
     SpaceSnapshot, ThemePalette,
 };
 use serde_json::json;
@@ -121,10 +121,19 @@ fn renderer_embeds_crisp_character_sprites_and_valid_svg() {
 
     let slot_svg = render_agent_slot_svg(Some(&agent), 1, 0, 3, &theme, true);
     assert!(slot_svg.starts_with("<svg"));
-    assert!(slot_svg.contains("CLAUDE"));
-    assert!(slot_svg.contains("plutus-ios"));
-    assert!(slot_svg.contains(r#"width="88" height="88""#));
+    assert!(slot_svg.contains("plutus-i"));
+    assert!(slot_svg.contains("Task t1"));
+    assert!(slot_svg.contains(r#"width="120" height="120""#));
+    assert!(slot_svg.contains(r#"clip-path="url(#card-clip)""#));
     assert!(slot_svg.contains(r#"shape-rendering="crispEdges""#));
+
+    // When an agent has no character sprite, the official provider icon renders large instead.
+    let mut no_sprite_agent = agent.clone();
+    no_sprite_agent.hero.svg = None;
+    no_sprite_agent.program_icon_svg = Some(r##"<svg viewBox="0 0 24 24"><path fill="#D97757" d="M0 0h24v24H0z"/></svg>"##.into());
+    let fallback_svg = render_agent_slot_svg(Some(&no_sprite_agent), 1, 0, 1, &theme, true);
+    assert!(fallback_svg.contains("#D97757"));
+    assert!(fallback_svg.contains(r#"width="68" height="68""#));
 
     let uri = svg_to_data_uri(&slot_svg);
     assert!(uri.starts_with("data:image/svg+xml;base64,"));
@@ -305,4 +314,19 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
 
     assert_eq!(state.toggle_space_filter().await, true);
     assert_eq!(state.is_space_filter_active().await, true);
+
+    // 4. Optional Browse Mode: Group by Space / Fleet drill-down
+    state.set_browse_mode(BrowseMode::Spaces).await;
+    assert_eq!(state.browse_mode().await, BrowseMode::Spaces);
+    let (sp, members) = state.space_for_slot(1).await.unwrap();
+    let drill_card = render_space_drill_card_svg(Some((&sp, &members)), 1, 0, 1, &theme, true);
+    assert!(drill_card.contains("plutus-io"));
+
+    state.enter_space(sp.id.clone()).await;
+    assert_eq!(state.drilled_space().await.unwrap().id, "sp1");
+    let back_svg = render_back_to_spaces_svg(&sp.name, 2, &theme);
+    assert!(back_svg.contains("SPACES"));
+    assert!(back_svg.contains("2 AGENTS"));
+    state.exit_space().await;
+    assert!(state.drilled_space().await.is_none());
 }

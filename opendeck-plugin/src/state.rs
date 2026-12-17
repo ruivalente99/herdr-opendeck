@@ -175,6 +175,12 @@ pub struct HerdrSnapshot {
     pub known_agents: Vec<KnownAgentInfo>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BrowseMode {
+    Agents,
+    Spaces,
+}
+
 #[derive(Debug, Clone)]
 pub enum DeckOverlay {
     None,
@@ -215,7 +221,10 @@ struct DeckInner {
     last_bridge_push_at: Option<Instant>,
     page: usize,
     page_size: usize,
+    explicit_page_size: Option<usize>,
     space_filter: bool,
+    browse_mode: BrowseMode,
+    drilled_space_id: Option<String>,
     overlay: DeckOverlay,
     overlay_opened_at: Option<Instant>,
     pending_commands: VecDeque<DeckCommand>,
@@ -232,7 +241,10 @@ impl Default for DeckInner {
             last_bridge_push_at: None,
             page: 0,
             page_size: DEFAULT_PAGE_SIZE,
+            explicit_page_size: None,
             space_filter: false,
+            browse_mode: BrowseMode::Agents,
+            drilled_space_id: None,
             overlay: DeckOverlay::None,
             overlay_opened_at: None,
             pending_commands: VecDeque::new(),
@@ -410,6 +422,133 @@ impl AppState {
         enabled
     }
 
+    pub async fn set_browse_mode(&self, mode: BrowseMode) {
+        let changed = {
+            let mut guard = self.inner.write().await;
+            if guard.browse_mode == mode {
+                false
+            } else {
+                guard.browse_mode = mode;
+                guard.drilled_space_id = None;
+                guard.page = 0;
+                clamp_page_locked(&mut guard);
+                true
+            }
+        };
+        if changed {
+            self.render_notify.notify_waiters();
+        }
+    }
+
+    pub async fn toggle_browse_mode(&self) -> BrowseMode {
+        let next = {
+            let mut guard = self.inner.write().await;
+            guard.browse_mode = match guard.browse_mode {
+                BrowseMode::Agents => BrowseMode::Spaces,
+                BrowseMode::Spaces => BrowseMode::Agents,
+            };
+            guard.drilled_space_id = None;
+            guard.page = 0;
+            clamp_page_locked(&mut guard);
+            guard.browse_mode.clone()
+        };
+        self.render_notify.notify_waiters();
+        next
+    }
+
+    pub async fn browse_mode(&self) -> BrowseMode {
+        self.inner.read().await.browse_mode.clone()
+    }
+
+    pub async fn drilled_space(&self) -> Option<SpaceSnapshot> {
+        let guard = self.inner.read().await;
+        let id = guard.drilled_space_id.as_deref()?;
+        guard
+            .snapshot
+            .as_ref()?
+            .spaces
+            .iter()
+            .find(|s| s.id == id)
+            .cloned()
+    }
+
+    pub async fn enter_space(&self, space_id: String) {
+        {
+            let mut guard = self.inner.write().await;
+            guard.drilled_space_id = Some(space_id);
+            guard.page = 0;
+            clamp_page_locked(&mut guard);
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn exit_space(&self) {
+        let changed = {
+            let mut guard = self.inner.write().await;
+            if guard.drilled_space_id.take().is_some() {
+                guard.page = 0;
+                clamp_page_locked(&mut guard);
+                true
+            } else {
+                false
+            }
+        };
+        if changed {
+            self.render_notify.notify_waiters();
+        }
+    }
+
+    /// Returns the space bound to `slot_1_based` when browsing Spaces at root level.
+    pub async fn space_for_slot(&self, slot_1_based: usize) -> Option<(SpaceSnapshot, Vec<AgentSnapshot>)> {
+        let guard = self.inner.read().await;
+        let snap = guard.snapshot.as_ref()?;
+        let page = guard.page.min(total_pages_locked(&guard).saturating_sub(1));
+        let idx = page * guard.page_size + slot_1_based.saturating_sub(1);
+        let space = snap.spaces.get(idx)?.clone();
+        let members = snap
+            .agents
+            .iter()
+            .filter(|a| a.space.as_deref() == Some(space.id.as_str()))
+            .cloned()
+            .collect();
+        Some((space, members))
+    }
+
+    /// Returns the agent bound to `slot_1_based` when drilled inside a Space (Slot 1 is reserved for `<- SPACES`).
+    pub async fn drilled_agent_for_slot(&self, slot_1_based: usize) -> Option<AgentSnapshot> {
+        if slot_1_based <= 1 {
+            return None;
+        }
+        let guard = self.inner.read().await;
+        let visible = visible_agents_locked(&guard);
+        let per_page = guard.page_size.saturating_sub(1).max(1);
+        let total = visible.len().saturating_sub(1) / per_page + 1;
+        let page = guard.page.min(total.saturating_sub(1));
+        let idx = page * per_page + (slot_1_based - 2);
+        visible.get(idx).cloned()
+    }
+
+    pub async fn set_auto_page_size(&self, visible_slot_count: usize) {
+        let changed = {
+            let mut guard = self.inner.write().await;
+            if guard.explicit_page_size.is_some() || visible_slot_count == 0 {
+                false
+            } else {
+                let next = visible_slot_count.clamp(1, 32);
+                if guard.page_size != next {
+                    guard.page_size = next;
+                    clamp_page_locked(&mut guard);
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        if changed {
+            self.render_notify.notify_waiters();
+        }
+    }
+
     pub async fn is_space_filter_active(&self) -> bool {
         self.inner.read().await.space_filter
     }
@@ -549,12 +688,19 @@ impl AppState {
     pub async fn set_page_size(&self, page_size: usize) -> PageMeta {
         let meta = {
             let mut guard = self.inner.write().await;
-            guard.page_size = page_size.clamp(1, 32);
+            let clamped = page_size.clamp(1, 32);
+            guard.explicit_page_size = Some(clamped);
+            guard.page_size = clamped;
             clamp_page_locked(&mut guard);
             page_meta_locked(&guard)
         };
         self.render_notify.notify_waiters();
         meta
+    }
+
+    pub async fn clear_explicit_page_size(&self) {
+        let mut guard = self.inner.write().await;
+        guard.explicit_page_size = None;
     }
 
     pub async fn agent_for_slot(&self, slot_1_based: usize) -> Option<AgentSnapshot> {
@@ -693,6 +839,16 @@ fn visible_agents_locked(guard: &DeckInner) -> Vec<AgentSnapshot> {
     let Some(snap) = &guard.snapshot else {
         return Vec::new();
     };
+    if guard.browse_mode == BrowseMode::Spaces {
+        if let Some(drilled_id) = guard.drilled_space_id.as_deref() {
+            return snap
+                .agents
+                .iter()
+                .filter(|a| a.space.as_deref() == Some(drilled_id))
+                .cloned()
+                .collect();
+        }
+    }
     if !guard.space_filter {
         return snap.agents.clone();
     }
@@ -713,6 +869,16 @@ fn visible_agents_locked(guard: &DeckInner) -> Vec<AgentSnapshot> {
 }
 
 fn total_pages_locked(guard: &DeckInner) -> usize {
+    if guard.browse_mode == BrowseMode::Spaces {
+        if guard.drilled_space_id.is_some() {
+            let count = visible_agents_locked(guard).len();
+            let per_page = guard.page_size.saturating_sub(1).max(1);
+            return count.saturating_sub(1) / per_page + 1;
+        }
+        let count = guard.snapshot.as_ref().map(|s| s.spaces.len()).unwrap_or(0);
+        let size = guard.page_size.max(1);
+        return count.saturating_sub(1) / size + 1;
+    }
     let count = visible_agents_locked(guard).len();
     let size = guard.page_size.max(1);
     count.saturating_sub(1) / size + 1

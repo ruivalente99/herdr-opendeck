@@ -43,7 +43,7 @@ function shortProvider(raw) {
 function lcdKeyCard(slotIdx, agent, t, onFocus) {
   const id = `deck-slot-${slotIdx}`;
   if (!agent) {
-    return v_flex().id(id).flex_1().h(118).p(8).rounded(10)
+    return v_flex().id(id).flex_1().h(124).p(8).rounded(10)
       .bg(t.surface).border(1).border_color(t.border)
       .items_center().justify_center().gap(4)
       .child(div().text_size(12).font_semibold().text_color(t.dim).child(`Slot ${slotIdx + 1}`))
@@ -55,39 +55,50 @@ function lcdKeyCard(slotIdx, agent, t, onFocus) {
   const spritePath = agent.hero?.spritePath;
   const truncate = (s, max) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
   const providerLabel = shortProvider(agent.program);
-  const spaceLabel = truncate(agent.spaceName || agent.title || agent.address, 14);
+  const spaceLabel = truncate(agent.spaceName || agent.address, 11);
+  const rawTab = agent.title && agent.title.toLowerCase() !== String(agent.program ?? "").toLowerCase()
+    ? agent.title
+    : (agent.tabName && !/^\d+$/.test(agent.tabName) ? agent.tabName : `Tab ${agent.tabIndex || 1}`);
+  const tabLabel = truncate(rawTab, 14);
 
-  return v_flex().id(id).flex_1().h(118).p(7).rounded(10)
+  return v_flex().id(id).flex_1().h(124).p(7).rounded(10)
     .bg(agent.focused ? t.selected : t.raised)
     .border(1).border_color(borderColor)
-    .justify_between().cursor_pointer().role("button")
-    .tooltip(`${agent.hero?.name ?? "Agent"} · ${providerLabel} · ${agent.spaceName || agent.title}`)
+    .overflow_hidden().justify_between().cursor_pointer().role("button")
+    .tooltip(`${agent.hero?.name || providerLabel} · ${agent.spaceName} · ${tabLabel}`)
     .hover((el) => el.bg(t.hover))
     .on_click(() => onFocus(agent.address))
     .child(
       h_flex().w_full().items_center().justify_between()
         .child(
-          h_flex().gap(4).items_center()
+          h_flex().gap(5).items_center()
             .when(Boolean(agent.programIconPath), (el) =>
               el.child(
                 agent.programTint
-                  ? svg(agent.programIconPath).size(13).flex_none().text_color(t.foreground)
-                  : image(agent.programIconPath).w(13).h(13).flex_none(),
+                  ? svg(agent.programIconPath).size(16).flex_none().text_color(t.foreground)
+                  : image(agent.programIconPath).w(16).h(16).flex_none(),
               ),
             )
-            .child(div().text_size(10.5).font_bold().text_color(t.muted).child(providerLabel)),
+            .child(div().text_size(11).font_bold().text_color(t.foreground).child(spaceLabel)),
         )
         .child(div().size(8).rounded(4).bg(color)),
     )
     .child(
-      v_flex().w_full().items_center().justify_center()
-        .when(Boolean(spritePath), (el) =>
-          el.child(image(spritePath).w(54).h(54).flex_none()),
-        ),
+      h_flex().w_full().justify_center()
+        .child(div().text_size(10).font_medium().text_color(t.muted).child(tabLabel)),
     )
     .child(
-      h_flex().w_full().justify_center()
-        .child(div().text_size(11.5).font_semibold().text_color(t.foreground).child(spaceLabel)),
+      v_flex().w_full().h(58).overflow_hidden().items_center().justify_start()
+        .when(Boolean(spritePath), (el) =>
+          el.child(image(spritePath).w(78).h(78).flex_none()),
+        )
+        .when(!spritePath && Boolean(agent.programIconPath), (el) =>
+          el.child(
+            agent.programTint
+              ? svg(agent.programIconPath).size(42).flex_none().text_color(t.foreground)
+              : image(agent.programIconPath).w(42).h(42).flex_none(),
+          ),
+        ),
     );
 }
 

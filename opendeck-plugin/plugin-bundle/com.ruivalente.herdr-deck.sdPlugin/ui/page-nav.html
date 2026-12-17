@@ -25,9 +25,9 @@
   </div>
 
   <div class="field">
-    <label for="pageSize">Agents per Page</label>
-    <input id="pageSize" type="number" min="1" max="32" value="6" />
-    <div class="hint">Set to 6 for Ajazz AKP03E (2×3 LCD grid).</div>
+    <label for="pageSize">Slots per Page (0 = Auto-detect from deck)</label>
+    <input id="pageSize" type="number" min="0" max="32" value="0" />
+    <div class="hint">Leave at 0 to automatically match however many Agent Slots you placed on your deck (e.g. 6 on Ajazz AKP03E, 15 on Stream Deck MK.2, 32 on XL).</div>
   </div>
 
   <div class="row">
@@ -42,16 +42,16 @@
     const wrapEl = document.getElementById("wrap");
 
     HerdrPI.init(
-      { direction: "next", pageSize: 6, wrap: true },
+      { direction: "next", pageSize: 0, wrap: true },
       (s) => {
         dirEl.value = s.direction || "next";
-        sizeEl.value = String(s.pageSize ?? 6);
+        sizeEl.value = String(s.pageSize ?? 0);
         wrapEl.checked = s.wrap !== false;
       }
     );
 
     dirEl.addEventListener("change", () => HerdrPI.save({ direction: dirEl.value }));
-    sizeEl.addEventListener("change", () => HerdrPI.save({ pageSize: Math.max(1, Math.min(32, Number(sizeEl.value) || 6)) }));
+    sizeEl.addEventListener("change", () => HerdrPI.save({ pageSize: Math.max(0, Math.min(32, Number(sizeEl.value) || 0)) }));
     wrapEl.addEventListener("change", () => HerdrPI.save({ wrap: wrapEl.checked }));
   </script>
 </body>

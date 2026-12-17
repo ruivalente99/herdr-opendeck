@@ -1,11 +1,12 @@
 use crate::actions::UUID_AGENT_SLOT;
 use crate::renderer::{
-    render_agent_menu_slot_svg, render_agent_slot_svg, render_new_agent_menu_slot_svg,
-    render_space_menu_slot_svg, svg_to_data_uri,
+    render_agent_menu_slot_svg, render_agent_slot_svg, render_back_to_spaces_svg,
+    render_new_agent_menu_slot_svg, render_space_drill_card_svg, render_space_menu_slot_svg,
+    svg_to_data_uri,
 };
-use crate::state::{AppState, DeckOverlay, ThemePalette};
+use crate::state::{AppState, BrowseMode, DeckOverlay, ThemePalette};
 use async_trait::async_trait;
-use openaction::{Action, Instance, OpenActionResult};
+use openaction::{get_connected_devices, visible_instances, Action, Instance, OpenActionResult};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
@@ -13,8 +14,10 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentSlotSettings {
-    /// 0 = auto-detect from physical grid coordinates (3x2 on Ajazz AKP03E => 1..6), else 1-based slot index.
+    /// 0 = auto-detect from physical deck grid coordinates (works on any OpenDeck device: 3x2, 5x3, 8x4, etc.).
     pub slot: usize,
+    /// Optional browse mode: "" (keep current) | "agents" (flat list) | "spaces" (group by Space/Fleet, tap to drill in).
+    pub browse_mode: String,
     /// Secondary action triggered on long press:
     /// open_menu | approve_enter | approve_yes | interrupt | escape | pin | peek | delete | none
     pub long_press_action: String,
@@ -28,6 +31,7 @@ impl Default for AgentSlotSettings {
     fn default() -> Self {
         Self {
             slot: 0,
+            browse_mode: String::new(),
             long_press_action: "open_menu".to_string(),
             long_press_ms: 550,
             raise_window: true,
@@ -35,15 +39,36 @@ impl Default for AgentSlotSettings {
     }
 }
 
-pub fn resolve_slot_number(settings: &AgentSlotSettings, instance: &Instance) -> usize {
+/// Resolves 1-based slot number dynamically for any OpenDeck / Stream Deck controller size.
+pub async fn resolve_slot_number(settings: &AgentSlotSettings, instance: &Instance) -> usize {
     if settings.slot > 0 {
         return settings.slot;
     }
     if let Some(coords) = instance.coordinates {
-        // Ajazz AKP03E has 3 columns x 2 rows of LCD keys => row * 3 + col + 1 => 1..6.
-        return (coords.row as usize) * 3 + (coords.column as usize) + 1;
+        let devices = get_connected_devices().await;
+        let columns = devices
+            .get(&instance.device_id)
+            .map(|d| d.size.columns as usize)
+            .filter(|&c| c > 0)
+            .unwrap_or(3);
+        return (coords.row as usize) * columns + (coords.column as usize) + 1;
     }
     1
+}
+
+async fn sync_auto_page_size(state: &Arc<AppState>) {
+    let count = visible_instances(UUID_AGENT_SLOT).await.len();
+    if count > 0 {
+        state.set_auto_page_size(count).await;
+    }
+}
+
+async fn apply_browse_mode_setting(settings: &AgentSlotSettings, state: &Arc<AppState>) {
+    match settings.browse_mode.as_str() {
+        "spaces" => state.set_browse_mode(BrowseMode::Spaces).await,
+        "agents" => state.set_browse_mode(BrowseMode::Agents).await,
+        _ => {}
+    }
 }
 
 pub async fn render_instance(
@@ -51,7 +76,7 @@ pub async fn render_instance(
     settings: &AgentSlotSettings,
     state: &Arc<AppState>,
 ) -> OpenActionResult<()> {
-    let slot_num = resolve_slot_number(settings, instance);
+    let slot_num = resolve_slot_number(settings, instance).await;
     let (snapshot, meta) = state.snapshot_and_meta().await;
     let theme = snapshot.as_ref().map(|s| s.theme.clone()).unwrap_or_else(ThemePalette::default);
     let overlay = state.get_overlay().await;
@@ -69,15 +94,44 @@ pub async fn render_instance(
             render_space_menu_slot_svg(slot_num, &spaces, &theme)
         }
         DeckOverlay::None => {
-            let agent = state.agent_for_slot(slot_num).await;
-            render_agent_slot_svg(
-                agent.as_ref(),
-                slot_num,
-                meta.page,
-                meta.total_pages,
-                &theme,
-                meta.connected,
-            )
+            if state.browse_mode().await == BrowseMode::Spaces {
+                if let Some(drilled) = state.drilled_space().await {
+                    if slot_num == 1 {
+                        render_back_to_spaces_svg(&drilled.name, meta.agent_count, &theme)
+                    } else {
+                        let agent = state.drilled_agent_for_slot(slot_num).await;
+                        render_agent_slot_svg(
+                            agent.as_ref(),
+                            slot_num - 1,
+                            meta.page,
+                            meta.total_pages,
+                            &theme,
+                            meta.connected,
+                        )
+                    }
+                } else {
+                    let space_entry = state.space_for_slot(slot_num).await;
+                    let borrowed = space_entry.as_ref().map(|(s, m)| (s, m.as_slice()));
+                    render_space_drill_card_svg(
+                        borrowed,
+                        slot_num,
+                        meta.page,
+                        meta.total_pages,
+                        &theme,
+                        meta.connected,
+                    )
+                }
+            } else {
+                let agent = state.agent_for_slot(slot_num).await;
+                render_agent_slot_svg(
+                    agent.as_ref(),
+                    slot_num,
+                    meta.page,
+                    meta.total_pages,
+                    &theme,
+                    meta.connected,
+                )
+            }
         }
     };
 
@@ -98,11 +152,14 @@ impl Action for AgentSlotAction {
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;
         }
+        apply_browse_mode_setting(settings, &self.state).await;
+        sync_auto_page_size(&self.state).await;
         render_instance(instance, settings, &self.state).await
     }
 
     async fn will_disappear(&self, instance: &Instance, _settings: &Self::Settings) -> OpenActionResult<()> {
         self.state.remove_instance_settings(&instance.instance_id).await;
+        sync_auto_page_size(&self.state).await;
         Ok(())
     }
 
@@ -110,6 +167,7 @@ impl Action for AgentSlotAction {
         if let Ok(val) = serde_json::to_value(settings) {
             self.state.cache_instance_settings(&instance.instance_id, val).await;
         }
+        apply_browse_mode_setting(settings, &self.state).await;
         render_instance(instance, settings, &self.state).await
     }
 
@@ -120,7 +178,7 @@ impl Action for AgentSlotAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
-        let slot_num = resolve_slot_number(settings, instance);
+        let slot_num = resolve_slot_number(settings, instance).await;
         let overlay = self.state.get_overlay().await;
 
         // 1. Handle interactive Agent Context Menu (opened via long press)
@@ -229,9 +287,9 @@ impl Action for AgentSlotAction {
                 1 => {
                     self.state.close_overlay().await;
                 }
-                2..=6 => {
+                slot if slot >= 2 => {
                     let spaces = self.state.spaces_list().await;
-                    if let Some(space) = spaces.get(slot_num - 2) {
+                    if let Some(space) = spaces.get(slot - 2) {
                         self.state
                             .enqueue_command(
                                 "space.select",
@@ -249,12 +307,58 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 3. Normal Agent Slot mode
+        // 3. Handle Space / Fleet Drill-Down Mode (when browse_mode == Spaces)
+        let threshold = settings.long_press_ms.max(250);
+        if self.state.browse_mode().await == BrowseMode::Spaces {
+            if self.state.drilled_space().await.is_some() {
+                if slot_num == 1 {
+                    self.state.exit_space().await;
+                    return Ok(());
+                }
+                let Some(agent) = self.state.drilled_agent_for_slot(slot_num).await else {
+                    return Ok(());
+                };
+                return self
+                    .handle_agent_press(instance, settings, agent, held_ms, threshold)
+                    .await;
+            }
+
+            // Root Spaces list: tap drills into that Space (and selects it in Herdr); hold opens New Agent menu for it.
+            let Some((space, _members)) = self.state.space_for_slot(slot_num).await else {
+                return Ok(());
+            };
+            self.state
+                .enqueue_command(
+                    "space.select",
+                    json!({ "id": space.id, "raiseWindow": settings.raise_window }),
+                )
+                .await;
+            if held_ms >= threshold {
+                self.state.toggle_new_agent_menu().await;
+            } else {
+                self.state.enter_space(space.id).await;
+            }
+            return Ok(());
+        }
+
+        // 4. Normal flat Agent Slot mode
         let Some(agent) = self.state.agent_for_slot(slot_num).await else {
             return Ok(());
         };
+        self.handle_agent_press(instance, settings, agent, held_ms, threshold)
+            .await
+    }
+}
 
-        let threshold = settings.long_press_ms.max(250);
+impl AgentSlotAction {
+    async fn handle_agent_press(
+        &self,
+        instance: &Instance,
+        settings: &AgentSlotSettings,
+        agent: crate::state::AgentSnapshot,
+        held_ms: u64,
+        threshold: u64,
+    ) -> OpenActionResult<()> {
         if held_ms >= threshold && settings.long_press_action != "none" {
             match settings.long_press_action.as_str() {
                 "open_menu" => {
@@ -302,7 +406,6 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // Short press: focus this agent in Herdr.
         self.state
             .enqueue_command(
                 "agent.focus",
