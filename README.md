@@ -10,8 +10,9 @@ Manage and monitor your **Herdr** AI agents from **OpenDeck** ([`nekename/OpenDe
 - **High-Legibility Bust Portrait UI:** Each agent key displays a large official **provider icon** (`26×26` Claude, Antigravity, Copilot, Pi, Codex, Gemini, etc.) alongside the **Space/Fleet name**, the **Tab title** below it, and an oversized **head-and-torso bust crop** of your active Herdr theme-pack sprite at the bottom. When no character sprite pack is active, the agent provider's official icon renders large (`68×68`) instead.
 - **Optional Group by Space / Fleet Mode:** Switch **Browse Mode** to **Group by Space / Fleet** (via Property Inspector or `Agent Quick Action` → `Toggle Browse Mode`) to list your Spaces/Fleets at the top level; tapping any Space drills into all agents belonging to that Space with a `← SPACES` back key on Slot 1.
 - **Always-On Background Sync (Zero Windows Required):** The Rust OpenDeck plugin runs a native background sync loop (`herdr-app` + `~/.config/herdr-app/{shared,layouts,mods,themes}`) so creating, closing, or switching agents updates your deck automatically within ~800 ms — even when the Herdr bridge overlay is closed. Opening the Herdr `OpenDeck Bridge` mod upgrades the link to `< 5 ms` reactive push + live `ctx%` + an interactive AKP03E preview inside Herdr.
-- **N Pages × N Agents Pagination:** Browse any number of running agents with `Previous` / `Next` keys or a rotary dial, complete with a red `! N` alert badge whenever blocked agents sit on another page.
-- **Long-Press Agent Context Menu:** Hold any agent key (`≥ 550 ms`) to turn the 6 LCD keys into an interactive action menu for that agent: **`← BACK`**, **`⏎ APPROVE`**, **`^C STOP`**, **`★ PIN/UNPIN`**, **`⛶ ZOOM`**, and **`✕ DELETE`** (with two-tap **`CONFIRM?`** kill protection).
+- **Universal N-Page Pagination (Agents, Spaces & Providers):** Browse any number of running agents, Spaces/Fleets, **New Agent providers**, and **Space Switcher** items with `Previous` / `Next` keys or `Dial: Agent Pages`, complete with a red `! N` alert badge whenever blocked agents sit on another page.
+- **Long-Press Context Menus (Agents & Spaces):** Hold any agent key (`≥ 550 ms`) to open the **Agent Context Menu** (`← BACK`, `⏎ APPROVE`, `^C STOP`, `★ PIN/UNPIN`, `⛶ ZOOM`, and `✕ DELETE` → `CONFIRM?`, auto-closing the Space when deleting its last agent). Hold any Space key in **Group by Space** mode to open the **Space Context Menu** with `✕ DELETE ALL` → `CONFIRM?`.
+- **Built-In Crash Logger & Live Debugging:** Automatic panic hook writing full stack backtraces to `~/.config/herdr-app/data/opendeck/crash.log`, persistent file logging in `plugin.log` (configurable via `HERDR_DECK_LOG=debug`), HTTP debug endpoints (`/api/debug`, `/api/logs`, `/api/debug/refresh`, `/api/debug/clear-logs`), and a live **Debug** drawer inside the Herdr `OpenDeck Bridge` window.
 - **One-Tap New Agent Launcher:** Dedicated **`New Agent in Space`** action opens a 6-key provider picker populated automatically from your installed Herdr agents (`Claude`, `AGY`, `Copilot`, `Pi`, `Codex`, `Shell`) or spawns a preset directly in the active Space/Fleet.
 - **Space / Fleet Switcher & Active Space Filter:** Dedicated **`Space / Fleet Switcher`** action opens a 6-key Space Switcher menu on tap and toggles **Active Space Only** filtering on hold.
 - **Auto-Closing Submenus:** All interactive deck menus (`Agent Menu`, `New Agent Launcher`, `Space Switcher`) automatically return to your live agents after 15 seconds of inactivity.
@@ -110,6 +111,17 @@ Then:
 3. *(Optional)* Open Command Palette in Herdr → **`OpenDeck Bridge`** whenever you want the live in-app preview or `< 5 ms` push with `ctx%`. Closing it seamlessly hands off to the plugin's native background sync.
 
 ---
+
+## Debugging & Crash Logs
+
+- **Plugin Log:** `~/.config/herdr-app/data/opendeck/plugin.log` (set `HERDR_DECK_LOG=debug` for verbose logging)
+- **Crash Backtraces:** `~/.config/herdr-app/data/opendeck/crash.log`
+- **Live HTTP Inspection:**
+  ```sh
+  curl -s http://127.0.0.1:47321/api/debug | jq
+  curl -s "http://127.0.0.1:47321/api/logs?tail=80" | jq
+  ```
+- **In-Herdr Diagnostics:** Open Command Palette → **`OpenDeck Bridge`** → click **Debug ▼** to inspect live plugin metrics, recent commands/errors, force a redraw, or clear logs.
 
 ## Component Docs
 

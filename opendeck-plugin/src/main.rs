@@ -1,5 +1,6 @@
 mod actions;
 mod bridge;
+mod diagnostics;
 mod herdr_sync;
 mod renderer;
 mod state;
@@ -17,9 +18,8 @@ use actions::scroll_dial::ScrollDialAction;
 use actions::space_dial::SpaceDialAction;
 use actions::space_switcher::SpaceSwitcherAction;
 use actions::urgent_agent::UrgentAgentAction;
-use log::{error, info, LevelFilter};
+use log::{error, info};
 use openaction::{register_action, run, OpenActionResult};
-use simplelog::{ColorChoice, Config, TermLogger, TerminalMode};
 use state::{AppState, DEFAULT_BRIDGE_PORT};
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,18 +34,15 @@ fn resolve_bridge_port() -> u16 {
 
 #[tokio::main]
 async fn main() -> OpenActionResult<()> {
-    let _ = TermLogger::init(
-        LevelFilter::Info,
-        Config::default(),
-        TerminalMode::Stderr,
-        ColorChoice::Never,
-    );
+    diagnostics::init_logging_and_crash_handler();
 
     let state = AppState::new();
     let port = resolve_bridge_port();
 
     if let Err(err) = bridge::spawn_bridge_server(port, Arc::clone(&state)).await {
-        error!("Failed to bind Herdr bridge on 127.0.0.1:{}: {}", port, err);
+        let msg = format!("Failed to bind Herdr bridge on 127.0.0.1:{}: {}", port, err);
+        error!("{}", msg);
+        state.record_error(msg).await;
     }
 
     // Native background auto-sync: keeps the deck updated automatically even when the

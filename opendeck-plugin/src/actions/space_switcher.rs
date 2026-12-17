@@ -37,7 +37,7 @@ pub async fn render_instance(
     let (_space_id, space_name) = state.active_space().await;
     let space_count = state.spaces_list().await.len();
     let filter_active = state.is_space_filter_active().await;
-    let menu_open = matches!(state.get_overlay().await, DeckOverlay::SpaceMenu);
+    let menu_open = matches!(state.get_overlay().await, DeckOverlay::SpaceMenu { .. });
     let svg = render_space_switcher_button_svg(
         &space_name,
         space_count,

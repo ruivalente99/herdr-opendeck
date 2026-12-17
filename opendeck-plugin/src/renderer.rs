@@ -754,6 +754,8 @@ pub fn render_new_agent_menu_slot_svg(
     space_name: &str,
     create_new_space: bool,
     providers: &[KnownAgentInfo],
+    menu_page: usize,
+    menu_total_pages: usize,
     theme: &ThemePalette,
 ) -> String {
     let target_label = if create_new_space {
@@ -764,19 +766,24 @@ pub fn render_new_agent_menu_slot_svg(
     let target_color = if create_new_space { &theme.accent } else { &theme.muted };
 
     if slot_num == 1 {
+        let back_sub = if menu_total_pages > 1 {
+            format!("P{}/{} · {}", menu_page + 1, menu_total_pages, truncate_chars(&target_label, 8))
+        } else {
+            target_label
+        };
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{muted}" stroke-width="4"/>
   <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{muted}">←</text>
   <text x="72" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">BACK</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{tcol}">{target}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="800" fill="{tcol}">{target}</text>
 </svg>"##,
             s = CARD_SIZE,
             surface = xml_escape(&theme.surface),
             muted = xml_escape(&theme.muted),
             fg = xml_escape(&theme.foreground),
             tcol = xml_escape(target_color),
-            target = xml_escape(&target_label),
+            target = xml_escape(&back_sub),
         );
     }
 
@@ -823,7 +830,13 @@ pub fn render_new_agent_menu_slot_svg(
         );
     }
 
-    let provider = providers.get(slot_num - 2);
+    let provider_idx = if slot_num >= 8 {
+        // Slots 8+ on larger decks continue listing providers after Slot 6 (New Space) & Slot 7 (Shell).
+        slot_num - 4
+    } else {
+        slot_num - 2
+    };
+    let provider = providers.get(provider_idx);
     let Some(p) = provider else {
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
@@ -962,24 +975,32 @@ pub fn render_new_agent_button_svg(
     )
 }
 
-/// Renders one of the 6 LCD keys while the Space / Fleet Switcher Menu is open.
+/// Renders one of the LCD keys while the Space / Fleet Switcher Menu is open (supports N pages).
 pub fn render_space_menu_slot_svg(
     slot_num: usize,
     spaces: &[SpaceSnapshot],
+    menu_page: usize,
+    menu_total_pages: usize,
     theme: &ThemePalette,
 ) -> String {
     if slot_num == 1 {
+        let sub = if menu_total_pages > 1 {
+            format!("SPACES {}/{}", menu_page + 1, menu_total_pages)
+        } else {
+            "SPACES".to_string()
+        };
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{muted}" stroke-width="4"/>
   <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{muted}">←</text>
   <text x="72" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">BACK</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{muted}">SPACES</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="{muted}">{sub}</text>
 </svg>"##,
             s = CARD_SIZE,
             surface = xml_escape(&theme.surface),
             muted = xml_escape(&theme.muted),
             fg = xml_escape(&theme.foreground),
+            sub = sub,
         );
     }
 

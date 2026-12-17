@@ -88,13 +88,21 @@ pub async fn render_instance(
         DeckOverlay::SpaceActionMenu { space, members, confirm_delete_all } => {
             render_space_action_menu_slot_svg(slot_num, &space, members.len(), confirm_delete_all, &theme)
         }
-        DeckOverlay::NewAgentMenu { space_name, create_new_space, .. } => {
-            let providers = state.launcher_providers().await;
-            render_new_agent_menu_slot_svg(slot_num, &space_name, create_new_space, &providers, &theme)
+        DeckOverlay::NewAgentMenu { space_name, create_new_space, menu_page, .. } => {
+            let (providers, safe_page, total_pages) = state.launcher_providers_page(menu_page).await;
+            render_new_agent_menu_slot_svg(
+                slot_num,
+                &space_name,
+                create_new_space,
+                &providers,
+                safe_page,
+                total_pages,
+                &theme,
+            )
         }
-        DeckOverlay::SpaceMenu => {
-            let spaces = state.spaces_list().await;
-            render_space_menu_slot_svg(slot_num, &spaces, &theme)
+        DeckOverlay::SpaceMenu { menu_page } => {
+            let (spaces, safe_page, total_pages) = state.spaces_menu_page(menu_page).await;
+            render_space_menu_slot_svg(slot_num, &spaces, safe_page, total_pages, &theme)
         }
         DeckOverlay::None => {
             if !meta.connected {
@@ -323,16 +331,17 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 2. Handle interactive New Agent / New Space Launcher Menu (opened via New Agent key)
-        if let DeckOverlay::NewAgentMenu { space_id, create_new_space, .. } = overlay {
+        // 2. Handle interactive New Agent / New Space Launcher Menu (paginated across all providers!)
+        if let DeckOverlay::NewAgentMenu { space_id, create_new_space, menu_page, .. } = overlay {
             let threshold = settings.long_press_ms.max(250);
             match slot_num {
                 1 => {
                     self.state.close_overlay().await;
                 }
-                2..=5 => {
-                    let providers = self.state.launcher_providers().await;
-                    if let Some(provider) = providers.get(slot_num - 2) {
+                2..=5 | 8..=32 => {
+                    let (providers, _, _) = self.state.launcher_providers_page(menu_page).await;
+                    let idx = if slot_num >= 8 { slot_num - 4 } else { slot_num - 2 };
+                    if let Some(provider) = providers.get(idx) {
                         if create_new_space {
                             self.state
                                 .enqueue_command(
@@ -404,15 +413,15 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 2b. Handle interactive Space / Fleet Switcher Menu
-        if matches!(overlay, DeckOverlay::SpaceMenu) {
+        // 2b. Handle interactive Space / Fleet Switcher Menu (paginated across N spaces!)
+        if let DeckOverlay::SpaceMenu { menu_page } = overlay {
             match slot_num {
                 1 => {
                     self.state.close_overlay().await;
                 }
                 slot if slot >= 2 => {
                     let threshold = settings.long_press_ms.max(250);
-                    let spaces = self.state.spaces_list().await;
+                    let (spaces, _, _) = self.state.spaces_menu_page(menu_page).await;
                     if let Some(space) = spaces.get(slot - 2).cloned() {
                         if held_ms >= threshold {
                             let snap = self.state.snapshot_and_meta().await.0;

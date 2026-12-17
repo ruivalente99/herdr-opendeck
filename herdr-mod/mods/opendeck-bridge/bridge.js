@@ -24,6 +24,7 @@ export class OpenDeckBridgeClient {
     this.deckTotalPages = 1;
     this.deckPageSize = BRIDGE_DEFAULTS.pageSize;
     this.lastCommand = null;
+    this.debugInfo = null;
     this.stopped = false;
     this.polling = false;
     this.pushInFlight = false;
@@ -135,6 +136,42 @@ export class OpenDeckBridgeClient {
       }
     } finally {
       this.polling = false;
+    }
+  }
+
+  async fetchDebug() {
+    if (this.stopped) return null;
+    try {
+      const res = await fetch(`${this.baseUrl()}/api/debug`);
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (data && typeof data === "object") {
+        this.debugInfo = data;
+      }
+      return this.debugInfo;
+    } catch {
+      return null;
+    }
+  }
+
+  async forceRefresh() {
+    if (this.stopped) return false;
+    try {
+      const res = await fetch(`${this.baseUrl()}/api/debug/refresh`, { method: "POST" });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async clearLogs() {
+    if (this.stopped) return false;
+    try {
+      const res = await fetch(`${this.baseUrl()}/api/debug/clear-logs`, { method: "POST" });
+      if (res.ok) await this.fetchDebug();
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 

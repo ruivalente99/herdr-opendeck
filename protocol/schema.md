@@ -138,6 +138,18 @@ Allows the Herdr overlay UI to sync or change the active deck page (`{ "page": 1
 ### `POST /api/bridge-closed`
 Called by the Herdr mod's `View.close()` lifecycle hook so the Rust plugin immediately hands off from live JS bridge mode to native background auto-sync (`herdr-app`) with zero wait window.
 
+### `GET /api/debug`
+Returns a live diagnostic snapshot of the Rust plugin: uptime, active sync source (`bridge-mod`, `native-poller`, or `disconnected`), browse mode, drilled space, active overlay, page state, provider/space/agent/slot counts, log file paths (`pluginLog`, `crashLog`), recent commands (last 25), and recent errors (last 25).
+
+### `GET /api/logs?tail=80`
+Returns the last `N` lines (default `80`, max `500`) of `~/.config/herdr-app/data/opendeck/plugin.log` and `crash.log`, plus the in-memory `recentErrors` ring buffer.
+
+### `POST /api/debug/refresh`
+Triggers an immediate re-render of all registered OpenDeck keys and dials.
+
+### `POST /api/debug/clear-logs`
+Truncates `plugin.log` and `crash.log` and clears the in-memory `recentErrors` buffer.
+
 ## Supported Command Types
 
 | Command `type` | Payload | Action in Herdr |
@@ -152,7 +164,8 @@ Called by the Herdr mod's `View.close()` lifecycle hook so the Rust plugin immed
 | `agent.pin` | `{ terminal, pinned? }` | Toggles or sets `terminal.pin` |
 | `agent.peek` | `{ terminal }` | Opens `terminal.peek` for target agent |
 | `agent.zoom` | `{ terminal?, raiseWindow? }` | Focuses agent and toggles `pane.zoom` |
-| `agent.delete` | `{ terminal, pane? }` | Closes pane (`pane.close`) or kills sub-agent (`terminal.kill`) |
+| `agent.delete` | `{ terminal, pane?, space?, closeSpace? }` | Closes pane (`pane.close`) or kills sub-agent (`terminal.kill`); when `closeSpace: true`, closes the entire Space (`space.close { id, confirmed: true }`) |
+| `space.close` | `{ id }` | Closes a Space/Fleet and all agents inside it (`space.close { id, confirmed: true }`) |
 | `agent.new` | `{ argv?, name?, space?, raiseWindow? }` | Opens a new tab (`tab.new`) in the target/active Space |
 | `space.new` | `{ argv?, name?, folder?, raiseWindow? }` | Creates a new Space/Fleet (`space.new`) with optional agent & folder |
 | `terminal.scroll` | `{ lines?, pages?, to?, terminal? }` | Scrolls terminal history |

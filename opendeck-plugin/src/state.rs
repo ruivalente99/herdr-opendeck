@@ -197,8 +197,11 @@ pub enum DeckOverlay {
         space_id: Option<String>,
         space_name: String,
         create_new_space: bool,
+        menu_page: usize,
     },
-    SpaceMenu,
+    SpaceMenu {
+        menu_page: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -220,8 +223,18 @@ pub struct PageMeta {
     pub connected: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugCommandLog {
+    pub id: String,
+    pub cmd_type: String,
+    pub via_cli_fallback: bool,
+    pub age_ms: u64,
+}
+
 #[derive(Debug)]
 struct DeckInner {
+    started_at: Instant,
     snapshot: Option<HerdrSnapshot>,
     last_state_at: Option<Instant>,
     last_bridge_push_at: Option<Instant>,
@@ -234,6 +247,8 @@ struct DeckInner {
     overlay: DeckOverlay,
     overlay_opened_at: Option<Instant>,
     pending_commands: VecDeque<DeckCommand>,
+    recent_commands: VecDeque<(String, String, bool, Instant)>,
+    recent_errors: VecDeque<(String, Instant)>,
     next_cmd_id: u64,
     key_down_times: HashMap<String, Instant>,
     instance_settings: HashMap<String, Value>,
@@ -242,6 +257,7 @@ struct DeckInner {
 impl Default for DeckInner {
     fn default() -> Self {
         Self {
+            started_at: Instant::now(),
             snapshot: None,
             last_state_at: None,
             last_bridge_push_at: None,
@@ -254,6 +270,8 @@ impl Default for DeckInner {
             overlay: DeckOverlay::None,
             overlay_opened_at: None,
             pending_commands: VecDeque::new(),
+            recent_commands: VecDeque::new(),
+            recent_errors: VecDeque::new(),
             next_cmd_id: 1,
             key_down_times: HashMap::new(),
             instance_settings: HashMap::new(),
@@ -411,6 +429,7 @@ impl AppState {
                     space_id,
                     space_name,
                     create_new_space: default_new_space,
+                    menu_page: 0,
                 };
                 guard.overlay_opened_at = Some(Instant::now());
             }
@@ -432,15 +451,129 @@ impl AppState {
     pub async fn toggle_space_menu(&self) {
         {
             let mut guard = self.inner.write().await;
-            if matches!(guard.overlay, DeckOverlay::SpaceMenu) {
+            if matches!(guard.overlay, DeckOverlay::SpaceMenu { .. }) {
                 guard.overlay = DeckOverlay::None;
                 guard.overlay_opened_at = None;
             } else {
-                guard.overlay = DeckOverlay::SpaceMenu;
+                guard.overlay = DeckOverlay::SpaceMenu { menu_page: 0 };
                 guard.overlay_opened_at = Some(Instant::now());
             }
         }
         self.render_notify.notify_waiters();
+    }
+
+    /// Steps pagination inside active paginated overlays (`NewAgentMenu` providers or `SpaceMenu` spaces).
+    /// Returns true if an overlay consumed the page step, false if normal deck pagination should run.
+    pub async fn step_overlay_page(&self, delta: isize, wrap: bool) -> bool {
+        let consumed = {
+            let mut guard = self.inner.write().await;
+            let page_size = guard.page_size.max(6);
+            let total_providers = all_launcher_providers_locked(&guard).len();
+            let total_spaces = guard.snapshot.as_ref().map(|s| s.spaces.len()).unwrap_or(0);
+            let mut stepped = false;
+            match &mut guard.overlay {
+                DeckOverlay::NewAgentMenu { menu_page, .. } => {
+                    let per_page = providers_per_page_for_deck(page_size);
+                    let total_pages = total_providers.saturating_sub(1) / per_page + 1;
+                    *menu_page = step_index(*menu_page, delta, total_pages, wrap);
+                    stepped = true;
+                }
+                DeckOverlay::SpaceMenu { menu_page } => {
+                    let per_page = page_size.saturating_sub(1).max(1);
+                    let total_pages = total_spaces.saturating_sub(1) / per_page + 1;
+                    *menu_page = step_index(*menu_page, delta, total_pages, wrap);
+                    stepped = true;
+                }
+                _ => {}
+            }
+            if stepped {
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+            stepped
+        };
+        if consumed {
+            self.render_notify.notify_waiters();
+        }
+        consumed
+    }
+
+    pub async fn record_error(&self, message: impl Into<String>) {
+        let mut guard = self.inner.write().await;
+        if guard.recent_errors.len() >= 25 {
+            guard.recent_errors.pop_front();
+        }
+        guard.recent_errors.push_back((message.into(), Instant::now()));
+    }
+
+    pub async fn clear_errors(&self) {
+        let mut guard = self.inner.write().await;
+        guard.recent_errors.clear();
+    }
+
+    pub async fn debug_report(&self) -> Value {
+        let guard = self.inner.read().await;
+        let meta = page_meta_locked(&guard);
+        let overlay_name = match &guard.overlay {
+            DeckOverlay::None => "none",
+            DeckOverlay::AgentMenu { .. } => "agent_menu",
+            DeckOverlay::SpaceActionMenu { .. } => "space_action_menu",
+            DeckOverlay::NewAgentMenu { .. } => "new_agent_menu",
+            DeckOverlay::SpaceMenu { .. } => "space_menu",
+        };
+        let bridge_mod_fresh = guard
+            .last_bridge_push_at
+            .map(|t| t.elapsed() <= BRIDGE_FRESH_WINDOW)
+            .unwrap_or(false);
+        let recent_commands: Vec<DebugCommandLog> = guard
+            .recent_commands
+            .iter()
+            .map(|(id, cmd_type, fallback, at)| DebugCommandLog {
+                id: id.clone(),
+                cmd_type: cmd_type.clone(),
+                via_cli_fallback: *fallback,
+                age_ms: at.elapsed().as_millis() as u64,
+            })
+            .collect();
+        let recent_errors: Vec<Value> = guard
+            .recent_errors
+            .iter()
+            .map(|(msg, at)| serde_json::json!({ "message": msg, "ageMs": at.elapsed().as_millis() as u64 }))
+            .collect();
+        let providers_count = all_launcher_providers_locked(&guard).len();
+        let space_count = guard.snapshot.as_ref().map(|s| s.spaces.len()).unwrap_or(0);
+        let layout = guard.snapshot.as_ref().map(|s| s.layout.clone()).unwrap_or_default();
+
+        serde_json::json!({
+            "ok": true,
+            "version": env!("CARGO_PKG_VERSION"),
+            "pid": std::process::id(),
+            "uptimeSec": guard.started_at.elapsed().as_secs(),
+            "connected": meta.connected,
+            "bridgeModFresh": bridge_mod_fresh,
+            "syncSource": if bridge_mod_fresh { "herdr-mod" } else if meta.connected { "native-auto-sync" } else { "offline" },
+            "layout": layout,
+            "browseMode": match guard.browse_mode { BrowseMode::Agents => "agents", BrowseMode::Spaces => "spaces" },
+            "effectiveSpaceGrouping": effective_space_grouping_locked(&guard),
+            "spaceFilter": guard.space_filter,
+            "drilledSpaceId": guard.drilled_space_id,
+            "overlay": overlay_name,
+            "page": meta.page,
+            "pageSize": meta.page_size,
+            "totalPages": meta.total_pages,
+            "agentCount": meta.agent_count,
+            "spaceCount": space_count,
+            "providerCount": providers_count,
+            "cachedInstances": guard.instance_settings.len(),
+            "paths": {
+                "herdrAppBin": crate::herdr_sync::resolve_herdr_app_bin(),
+                "hcBin": crate::herdr_sync::resolve_hc_bin(),
+                "herdrHome": crate::herdr_sync::resolve_herdr_home(),
+                "pluginLog": crate::diagnostics::plugin_log_path(),
+                "crashLog": crate::diagnostics::crash_log_path(),
+            },
+            "recentCommands": recent_commands,
+            "recentErrors": recent_errors,
+        })
     }
 
     pub async fn close_overlay(&self) {
@@ -674,47 +807,39 @@ impl AppState {
         active_space_locked(&guard)
     }
 
-    /// Returns up to 4 launchable providers for slots 2..5 of the New Agent Menu,
-    /// prioritizing agents installed in Herdr's `new-menu.agents`.
+    /// Returns all launchable providers ordered with installed Herdr agents first,
+    /// followed by remaining known/default providers so pagination can browse all of them.
     pub async fn launcher_providers(&self) -> Vec<KnownAgentInfo> {
         let guard = self.inner.read().await;
-        let known = guard
+        all_launcher_providers_locked(&guard)
+    }
+
+    /// Returns `(slice_for_page, safe_page, total_pages)` for the paginated Provider Launcher.
+    pub async fn launcher_providers_page(&self, menu_page: usize) -> (Vec<KnownAgentInfo>, usize, usize) {
+        let guard = self.inner.read().await;
+        let all = all_launcher_providers_locked(&guard);
+        let per_page = providers_per_page_for_deck(guard.page_size.max(6));
+        let total_pages = all.len().saturating_sub(1) / per_page + 1;
+        let safe_page = menu_page.min(total_pages.saturating_sub(1));
+        let start = safe_page * per_page;
+        let end = (start + per_page).min(all.len());
+        (all[start..end].to_vec(), safe_page, total_pages)
+    }
+
+    /// Returns `(slice_for_page, safe_page, total_pages)` for the paginated Space Switcher menu.
+    pub async fn spaces_menu_page(&self, menu_page: usize) -> (Vec<SpaceSnapshot>, usize, usize) {
+        let guard = self.inner.read().await;
+        let all = guard
             .snapshot
             .as_ref()
-            .map(|s| s.known_agents.as_slice())
-            .unwrap_or(&[]);
-
-        let mut picked: Vec<KnownAgentInfo> = known
-            .iter()
-            .filter(|k| k.installed && !k.run.is_empty())
-            .cloned()
-            .collect();
-
-        // Fill up to 4 slots with sensible defaults if fewer than 4 are marked installed.
-        let defaults = [
-            ("claude", "Claude Code", vec!["claude".to_string()]),
-            ("antigravity", "Antigravity", vec!["agy".to_string()]),
-            ("pi", "Pi", vec!["pi".to_string()]),
-            ("codex", "Codex", vec!["codex".to_string(), "--no-daemon".to_string()]),
-        ];
-        for (key, name, run) in defaults {
-            if picked.len() >= 4 {
-                break;
-            }
-            if !picked.iter().any(|p| p.key == key) {
-                let fallback_meta = known.iter().find(|k| k.key == key);
-                picked.push(KnownAgentInfo {
-                    key: key.to_string(),
-                    name: name.to_string(),
-                    run,
-                    installed: false,
-                    icon_svg: fallback_meta.and_then(|m| m.icon_svg.clone()),
-                    tint: fallback_meta.map(|m| m.tint).unwrap_or(false),
-                });
-            }
-        }
-        picked.truncate(4);
-        picked
+            .map(|s| s.spaces.clone())
+            .unwrap_or_default();
+        let per_page = guard.page_size.max(6).saturating_sub(1).max(1);
+        let total_pages = all.len().saturating_sub(1) / per_page + 1;
+        let safe_page = menu_page.min(total_pages.saturating_sub(1));
+        let start = safe_page * per_page;
+        let end = (start + per_page).min(all.len());
+        (all[start..end].to_vec(), safe_page, total_pages)
     }
 
     pub async fn provider_icon(&self, provider_key: &str) -> (Option<String>, bool) {
@@ -861,6 +986,15 @@ impl AppState {
                 .last_bridge_push_at
                 .map(|t| t.elapsed() <= BRIDGE_FRESH_WINDOW)
                 .unwrap_or(false);
+            if guard.recent_commands.len() >= 25 {
+                guard.recent_commands.pop_front();
+            }
+            guard.recent_commands.push_back((
+                cmd.id.clone(),
+                cmd_type.clone(),
+                !bridge_active,
+                Instant::now(),
+            ));
             (cmd, bridge_active)
         };
         self.cmd_notify.notify_waiters();
@@ -909,6 +1043,68 @@ impl AppState {
         let guard = self.inner.read().await;
         guard.instance_settings.get(instance_id).cloned()
     }
+}
+
+fn step_index(current: usize, delta: isize, total_pages: usize, wrap: bool) -> usize {
+    if total_pages <= 1 {
+        return 0;
+    }
+    if wrap {
+        let total_i = total_pages as isize;
+        (((current as isize + delta) % total_i + total_i) % total_i) as usize
+    } else {
+        (current as isize + delta).clamp(0, (total_pages - 1) as isize) as usize
+    }
+}
+
+fn providers_per_page_for_deck(page_size: usize) -> usize {
+    // On 6-key decks: Slot 1 = Back, Slots 2..5 = 4 providers, Slot 6 = New Space toggle.
+    // On larger decks (8+, 15+, 32+): Slot 1 = Back, Slot 6 = New Space toggle, Slot 7 = Shell, rest = providers (min 4).
+    if page_size <= 6 {
+        4
+    } else {
+        page_size.saturating_sub(3).max(4)
+    }
+}
+
+fn all_launcher_providers_locked(guard: &DeckInner) -> Vec<KnownAgentInfo> {
+    let known = guard
+        .snapshot
+        .as_ref()
+        .map(|s| s.known_agents.as_slice())
+        .unwrap_or(&[]);
+
+    let mut installed: Vec<KnownAgentInfo> = known
+        .iter()
+        .filter(|k| k.installed && !k.run.is_empty())
+        .cloned()
+        .collect();
+    let mut others: Vec<KnownAgentInfo> = known
+        .iter()
+        .filter(|k| !k.installed && !k.run.is_empty())
+        .cloned()
+        .collect();
+    installed.append(&mut others);
+
+    let defaults = [
+        ("claude", "Claude Code", vec!["claude".to_string()]),
+        ("antigravity", "Antigravity", vec!["agy".to_string()]),
+        ("pi", "Pi", vec!["pi".to_string()]),
+        ("codex", "Codex", vec!["codex".to_string(), "--no-daemon".to_string()]),
+    ];
+    for (key, name, run) in defaults {
+        if !installed.iter().any(|p| p.key == key) {
+            installed.push(KnownAgentInfo {
+                key: key.to_string(),
+                name: name.to_string(),
+                run,
+                installed: false,
+                icon_svg: None,
+                tint: false,
+            });
+        }
+    }
+    installed
 }
 
 fn active_space_locked(guard: &DeckInner) -> (Option<String>, String) {

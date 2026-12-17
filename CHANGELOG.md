@@ -2,6 +2,26 @@
 
 All notable changes to `herdr-opendeck` are documented in this file.
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- **Universal Overlay Pagination (Providers & Spaces):**
+  - `New Agent / Space` launcher now exposes **all** known Herdr providers across multiple pages (not capped to 4) and scales cleanly across larger decks (Slots `8..N`).
+  - `Space / Fleet Switcher` menu now paginates across **all** Spaces/Fleets (not capped to 5).
+  - `Agent Page Nav` (`Previous`/`Next`) and `Dial: Agent Pages` automatically step pages inside active `NewAgentMenu` and `SpaceMenu` overlays, showing `P1/N` and `SPACES 1/N` indicators on Slot 1.
+- **Crash Logger & Live Debugging Toolkit:**
+  - Installed global panic hook (`src/diagnostics.rs`) capturing full backtraces to `~/.config/herdr-app/data/opendeck/crash.log`.
+  - Added dual stderr + file logger to `~/.config/herdr-app/data/opendeck/plugin.log` with `HERDR_DECK_LOG` level support and 2 MiB size guard.
+  - Added loopback HTTP debug endpoints: `GET /api/debug`, `GET /api/logs?tail=N`, `POST /api/debug/refresh`, and `POST /api/debug/clear-logs`.
+- **Space Long-Press Context Menu:** Holding a Space card in **Group by Space** mode opens a context menu (`← BACK`, `OPEN`, `DELETE ALL` with two-tap `CONFIRM?` protection) that closes the entire Space cleanly via `space.close { id, confirmed: true }`.
+- **Up-to-Date Herdr `opendeck-bridge` Mod:**
+  - Reads live session titles from `terminals()` (`report.msg`) and fetches all installed providers via `knownAgents()`.
+  - Matches the Rust plugin's provider-icon fallback when no character pack is active.
+  - Added deck-agnostic UI copy, `+ Agent` / `+ Space` quick buttons, 4-dial reference strip, and a collapsible **Diagnostics** drawer wired to `/api/debug`, `/api/debug/refresh`, and `/api/debug/clear-logs`.
+
+### Fixed
+- **Auto-Close Last Agent's Space:** `space.close` now passes `confirmed: true` in both `herdr-mod` and the Rust CLI fallback (`herdr-app do space.close`), reliably closing the Space when deleting its last remaining agent.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added

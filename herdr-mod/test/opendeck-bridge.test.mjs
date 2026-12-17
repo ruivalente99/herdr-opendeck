@@ -149,12 +149,22 @@ test("parseContext, parseModel and agentDisplayTitle extract live metadata", () 
   assert.equal(parseContext("Context left until auto-compact: 18%"), 82);
   assert.equal(parseModel("Claude Opus 4.6 with high effort"), "Opus 4.6");
   assert.equal(agentDisplayTitle({ title: "✦ Fix auth middleware", program: { name: "Claude Code", key: "claude" }, address: "t1" }), "Fix auth middleware");
+  assert.equal(
+    agentDisplayTitle(
+      { title: "Claude Code", tab_name: "1", tab_index: 1, program: { name: "Claude Code", key: "claude" }, address: "t1" },
+      { address: "t1", report: { msg: "Implement pagination" } },
+    ),
+    "Implement pagination",
+  );
 });
 
 test("buildSnapshot produces complete v1 snapshot payload", () => {
   const snap = buildSnapshot({
     agentsList: [
-      { address: "t1", pane: "p1", space: "s1", space_name: "app", tab: "tb1", tab_index: 1, tab_name: "API", title: "Fix tests", status: "blocked", focused: true, pinned: false, seq: 9, program: { name: "Claude Code", key: "claude" } },
+      { address: "t1", pane: "p1", space: "s1", space_name: "app", tab: "tb1", tab_index: 1, tab_name: "1", title: "Claude Code", status: "blocked", focused: true, pinned: false, seq: 9, program: { name: "Claude Code", key: "claude", icon: "icons/claude.svg" } },
+    ],
+    terminalsList: [
+      { address: "t1", report: { msg: "Fix tests" } },
     ],
     spacesList: [{ id: "s1", index: 1, name: "app", active: true, status: "blocked" }],
     focusedInfo: { terminal: "t1" },
@@ -173,9 +183,33 @@ test("buildSnapshot produces complete v1 snapshot payload", () => {
   assert.equal(snap.version, 1);
   assert.equal(snap.pack.name, "Star Wars");
   assert.equal(snap.agents.length, 1);
+  assert.equal(snap.agents[0].title, "Fix tests");
   assert.equal(snap.agents[0].hero.name, "Darth Vader");
   assert.equal(snap.agents[0].mood, "Needs backup");
   assert.equal(snap.agents[0].ctx, 72);
+
+  // Without a character pack, an agent with a provider icon omits hero sprite so the deck shows the provider logo.
+  const noPackSnap = buildSnapshot({
+    agentsList: [
+      { address: "t1", pane: "p1", space: "s1", space_name: "app", tab: "tb1", tab_index: 1, tab_name: "API", title: "Fix tests", status: "working", focused: true, pinned: false, seq: 1, program: { name: "Claude Code", key: "claude", icon: "icons/claude.svg" } },
+    ],
+    spacesList: [{ id: "s1", index: 1, name: "app", active: true, status: "working" }],
+    focusedInfo: { terminal: "t1" },
+    themeObj: {},
+    settingsObj: { dark: true },
+    layoutName: "main",
+    agentsModName: "agents",
+    packConfig: null,
+    sortMode: "priority",
+    statsByAddress: {},
+    workingSinceByAddress: {},
+    resolveHero: () => ({ id: "pilot", name: "Star Pilot", spritePath: "mods/opendeck-bridge/sprites/pilot.svg", svg: "<svg/>" }),
+    resolveIconSvg: () => "<svg><path/></svg>",
+    now: 123456,
+  });
+  assert.equal(noPackSnap.agents[0].hero.spritePath, null);
+  assert.equal(noPackSnap.agents[0].hero.svg, null);
+  assert.equal(noPackSnap.agents[0].programIconSvg, "<svg><path/></svg>");
 });
 
 test("executeDeckCommand dispatches focus, urgent, approve, interrupt, pin and theme toggle", async () => {

@@ -18,9 +18,9 @@ A native Rust plugin built on the official [`openaction`](https://crates.io/crat
 | Action | UUID | Controller | Behavior |
 |---|---|---|---|
 | **Agent Slot** | `com.ruivalente.herdr-deck.agent-slot` | Keypad | Displays big `88×88` character sprite + provider (`CLAUDE`, `AGY`, `PI`, `CODEX`) + Space/Fleet name. Auto-detects slot `1–6` from key coordinates. **Tap:** focus agent. **Hold (≥ 550 ms):** opens the 6-key **Agent Context Menu** (`← BACK`, `⏎ APPROVE`, `^C STOP`, `★ PIN`, `⛶ ZOOM`, `✕ DELETE` → `CONFIRM?`) or runs a direct action. |
-| **Agent Page Nav** | `com.ruivalente.herdr-deck.page-nav` | Keypad | **Next Page**, **Previous Page**, or **Page Indicator** across N pages and N agents. Displays a red `! N` alert badge whenever blocked agents sit on another page. **Hold:** reset to Page 1. |
-| **New Agent in Space** | `com.ruivalente.herdr-deck.new-agent` | Keypad | Shows `+ NEW AGENT` + active Space/Fleet name. **Tap (Picker mode):** opens a 6-key launcher populated from your installed Herdr agents (`Claude`, `AGY`, `Copilot`, etc.) + `Shell`. **Hold:** launches default installed agent directly. Also supports direct 1-tap preset providers or custom `argv`. |
-| **Space / Fleet Switcher** | `com.ruivalente.herdr-deck.space-switcher` | Keypad | Displays active Space/Fleet name + total space count. **Tap:** opens 6-key Space Switcher menu (`← BACK` + up to 5 spaces). **Hold:** toggles **Active Space Only** filter on Agent Slots. |
+| **Agent Page Nav** | `com.ruivalente.herdr-deck.page-nav` | Keypad | **Next Page**, **Previous Page**, or **Page Indicator** across N pages of agents, Spaces/Fleets, **New Agent providers**, and the **Space Switcher** menu. Displays a red `! N` alert badge whenever blocked agents sit on another page. **Hold:** reset to Page 1. |
+| **New Agent / Space** | `com.ruivalente.herdr-deck.new-agent` | Keypad | Shows `+ NEW AGENT` + active Space/Fleet name (or `NEW SPACE`). **Tap (Picker mode):** opens a paginated provider launcher across **all** known Herdr agents (`Claude`, `AGY`, `Copilot`, `Pi`, `Codex`, `Gemini`, etc.) with Slot 6 toggling `NEW SPACE` on tap / launching `SHELL` on hold. Use `Page Nav` keys or `Dial: Agent Pages` to browse additional provider pages. **Hold:** launches default installed agent directly. |
+| **Space / Fleet Switcher** | `com.ruivalente.herdr-deck.space-switcher` | Keypad | Displays active Space/Fleet name + total space count. **Tap:** opens a paginated Space Switcher menu (`← BACK` + all spaces across N pages via `Page Nav` or `Dial: Agent Pages`). **Hold:** toggles **Active Space Only** filter on Agent Slots. |
 | **Next Urgent Agent** | `com.ruivalente.herdr-deck.urgent-agent` | Keypad | Shows the top `blocked` (`Needs You`) or `done` agent sprite + alert badge count. **Tap:** focuses agent & jumps deck pagination to its page. **Hold:** approves (`Enter`). |
 | **Agent Quick Action** | `com.ruivalente.herdr-deck.agent-action` | Keypad | Dedicated 1-tap button for `Approve (Enter)`, `Send y+Enter`, `Interrupt (Ctrl+C)`, `Escape`, `Pin/Unpin`, `Zoom Pane`, `New Agent`, `Toggle Light/Dark Theme`, `Toggle Active Space Filter`, `Open Bomb Run`, `Open Doom Scroll`, `Open Bridge UI`, or any custom Herdr key (`keys.json` syntax). |
 | **Dial: Agent Pages** | `com.ruivalente.herdr-deck.agent-dial` | Encoder | Multi-mode rotary knob (defaults to flipping pages `1..N`, hold+rotate switches Spaces, press jumps to Urgent, hold resets to Page 1). Also supports `Agents`, `Scroll`, `Spaces`, `Tabs`, `Zoom`, and `Panes` modes. |
@@ -35,8 +35,34 @@ A native Rust plugin built on the official [`openaction`](https://crates.io/crat
 | Variable | Default | Description |
 |---|---|---|
 | `HERDR_DECK_PORT` | `47321` | Loopback HTTP bridge port (`127.0.0.1:<port>`) |
+| `HERDR_DECK_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) written to stderr and `plugin.log` |
 | `HERDR_APP_BIN` | Auto-detected | Explicit path to the `herdr-app` binary |
 | `HERDR_APP_HOME` | `~/.config/herdr-app` | Herdr configuration directory used by native auto-sync |
+
+---
+
+## Debugging & Crash Logs
+
+The plugin installs a global panic/crash handler and persistent file logger automatically at startup:
+
+- **Runtime Log:** `~/.config/herdr-app/data/opendeck/plugin.log` (auto-truncates at 2 MiB)
+- **Crash Backtraces:** `~/.config/herdr-app/data/opendeck/crash.log` (records timestamp, plugin version, thread, panic location, message, and full stack backtrace)
+
+Inspect live plugin state or logs directly from your terminal (or via the **Debug** drawer inside the Herdr `OpenDeck Bridge` window):
+
+```sh
+# Live diagnostics (sync source, browse mode, active overlay, counts, recent commands/errors)
+curl -s http://127.0.0.1:47321/api/debug | jq
+
+# Tail plugin.log and crash.log
+curl -s "http://127.0.0.1:47321/api/logs?tail=80" | jq
+
+# Force redraw all deck keys
+curl -s -X POST http://127.0.0.1:47321/api/debug/refresh
+
+# Clear plugin.log, crash.log, and in-memory errors
+curl -s -X POST http://127.0.0.1:47321/api/debug/clear-logs
+```
 
 ---
 

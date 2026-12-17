@@ -121,30 +121,40 @@ export function compactBridgeView({ connected, snapshot, page, totalPages, t, on
 }
 
 /**
- * Full Ajazz AKP03E live preview & OpenDeck Bridge control panel.
+ * Full deck-agnostic live preview & OpenDeck Bridge control panel.
  */
 export function fullBridgeView({
   t,
   snapshot,
   bridge,
   prefs,
+  showDiagnostics,
   onReconnect,
   onPrevPage,
   onNextPage,
   onFocusAgent,
+  onNewAgent,
+  onNewSpace,
   onUrgent,
   onToggleRaise,
+  onToggleDiagnostics,
+  onClearLogs,
   onClose,
   canClose,
 }) {
   const agents = snapshot?.agents ?? [];
+  const spacesCount = snapshot?.spaces?.length ?? 0;
+  const providersCount = snapshot?.knownAgents?.length ?? 0;
   const paged = paginate(agents, bridge.deckPage, prefs.pageSize);
   const topRow = [0, 1, 2].map((i) => paged.items[i] ?? null);
   const bottomRow = [3, 4, 5].map((i) => paged.items[i] ?? null);
   const blockedCount = agents.filter((a) => a.status === "blocked").length;
   const doneCount = agents.filter((a) => a.status === "done").length;
+  const dbg = bridge.debugInfo;
+  const recentErrors = Array.isArray(dbg?.recentErrors) ? dbg.recentErrors : [];
+  const recentCommands = Array.isArray(dbg?.recentCommands) ? dbg.recentCommands.slice(-3).reverse() : [];
 
-  return v_flex().size_full().p(14).gap(12).bg(t.chrome).text_color(t.foreground)
+  return v_flex().size_full().p(14).gap(10).bg(t.chrome).text_color(t.foreground)
     // Header
     .child(
       h_flex().w_full().items_center().justify_between().gap(8)
@@ -156,7 +166,7 @@ export function fullBridgeView({
                 .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("OpenDeck Bridge"))
                 .child(
                   div().text_size(10.5).text_color(t.muted)
-                    .child(`Ajazz AKP03E · Pack: ${snapshot?.pack?.name ?? "Herdr"}`),
+                    .child(`Pack: ${snapshot?.pack?.name ?? "Herdr"} · ${spacesCount} spaces · ${providersCount} providers`),
                 ),
             ),
         )
@@ -170,14 +180,14 @@ export function fullBridgeView({
                   .child(bridge.connected ? "Connected" : "Waiting")),
             )
             .when(canClose, (el) =>
-              el.child(chipButton("deck-close", "✕", t, onClose, { tip: "Close OpenDeck Bridge window" })),
+              el.child(chipButton("deck-close", "✕", t, onClose, { tip: "Close OpenDeck Bridge window (native background sync continues)" })),
             ),
         ),
     )
 
-    // Summary bar
+    // Summary & quick spawn bar
     .child(
-      h_flex().w_full().px(10).py(7).rounded(8).bg(t.surface).border(1).border_color(t.border)
+      h_flex().w_full().px(10).py(6).rounded(8).bg(t.surface).border(1).border_color(t.border)
         .items_center().justify_between().gap(8)
         .child(
           h_flex().gap(10).items_center()
@@ -189,16 +199,20 @@ export function fullBridgeView({
               el.child(div().text_size(11).text_color(t.done).child(`${doneCount} done`)),
             ),
         )
-        .child(div().text_size(10.5).text_color(t.muted).child(`Page ${paged.page + 1} / ${paged.totalPages}`)),
+        .child(
+          h_flex().gap(6).items_center()
+            .child(chipButton("deck-new-agent", "+ Agent", t, onNewAgent, { tip: "Spawn a new agent tab in the active space" }))
+            .child(chipButton("deck-new-space", "+ Space", t, onNewSpace, { tip: "Create a new space with an agent" })),
+        ),
     )
 
-    // Ajazz AKP03E Hardware Preview (2x3 LCD Keys + 3 Bottom Nav Keys + 3 Dials)
+    // Live Deck LCD Preview (2x3 LCD Keys + Nav Keys + 4 Rotary Dial Modes)
     .child(
       v_flex().w_full().p(10).gap(8).rounded(12).bg(t.background).border(1).border_color(t.border)
         .child(
           h_flex().w_full().items_center().justify_between()
-            .child(div().text_size(10).font_semibold().text_color(t.muted).child("AJAZZ AKP03E LIVE LCD PREVIEW"))
-            .child(div().text_size(10).text_color(t.dim).child("Click any key to focus")),
+            .child(div().text_size(10).font_semibold().text_color(t.muted).child("OPENDECK LIVE LCD PREVIEW"))
+            .child(div().text_size(10).text_color(t.dim).child(`Page ${paged.page + 1}/${paged.totalPages} · Click key to focus`)),
         )
         .child(
           h_flex().w_full().gap(8)
@@ -208,7 +222,7 @@ export function fullBridgeView({
           h_flex().w_full().gap(8)
             .children(bottomRow.map((agent, idx) => lcdKeyCard(idx + 3, agent, t, onFocusAgent))),
         )
-        // Bottom 3 physical scene / pagination keys
+        // Navigation row
         .child(
           h_flex().w_full().gap(8).pt(2)
             .child(
@@ -238,49 +252,98 @@ export function fullBridgeView({
                 .child("Next Page ▶"),
             ),
         )
-        // 3 rotary dials hint row
+        // Rotary dial modes reference row
         .child(
-          h_flex().w_full().gap(8).pt(2)
+          h_flex().w_full().gap(6).pt(2)
             .child(
-              v_flex().flex_1().py(5).rounded(8).bg(t.surface).border(1).border_color(t.border).items_center()
-                .child(div().text_size(9.5).font_semibold().text_color(t.muted).child("DIAL 1"))
-                .child(div().text_size(9).text_color(t.dim).child("Pages / Urgent")),
+              v_flex().flex_1().py(5).rounded(7).bg(t.surface).border(1).border_color(t.border).items_center()
+                .child(div().text_size(9).font_semibold().text_color(t.muted).child("PAGES"))
+                .child(div().text_size(8.5).text_color(t.dim).child("Pages / Urgent")),
             )
             .child(
-              v_flex().flex_1().py(5).rounded(8).bg(t.surface).border(1).border_color(t.border).items_center()
-                .child(div().text_size(9.5).font_semibold().text_color(t.muted).child("DIAL 2"))
-                .child(div().text_size(9).text_color(t.dim).child("Agents / Approve")),
+              v_flex().flex_1().py(5).rounded(7).bg(t.surface).border(1).border_color(t.border).items_center()
+                .child(div().text_size(9).font_semibold().text_color(t.muted).child("CONTROL"))
+                .child(div().text_size(8.5).text_color(t.dim).child("Agents / Menu")),
             )
             .child(
-              v_flex().flex_1().py(5).rounded(8).bg(t.surface).border(1).border_color(t.border).items_center()
-                .child(div().text_size(9.5).font_semibold().text_color(t.muted).child("DIAL 3"))
-                .child(div().text_size(9).text_color(t.dim).child("Scroll / Zoom")),
+              v_flex().flex_1().py(5).rounded(7).bg(t.surface).border(1).border_color(t.border).items_center()
+                .child(div().text_size(9).font_semibold().text_color(t.muted).child("SPACES"))
+                .child(div().text_size(8.5).text_color(t.dim).child("Spaces / Tabs")),
+            )
+            .child(
+              v_flex().flex_1().py(5).rounded(7).bg(t.surface).border(1).border_color(t.border).items_center()
+                .child(div().text_size(9).font_semibold().text_color(t.muted).child("SCROLL"))
+                .child(div().text_size(8.5).text_color(t.dim).child("Scroll / Zoom")),
             ),
         ),
     )
 
-    // Footer controls & diagnostics
+    // Footer controls & optional Diagnostics drawer
     .child(
-      v_flex().w_full().p(10).gap(8).rounded(8).bg(t.surface).border(1).border_color(t.border)
+      v_flex().w_full().p(10).gap(7).rounded(8).bg(t.surface).border(1).border_color(t.border)
         .child(
           h_flex().w_full().items_center().justify_between().gap(8)
-            .child(div().text_size(10.5).text_color(t.muted).child(`Bridge: http://${prefs.host}:${prefs.port}`))
+            .child(div().text_size(10.5).text_color(t.muted).child(`http://${prefs.host}:${prefs.port}`))
             .child(
               h_flex().gap(6)
                 .child(chipButton("deck-raise-toggle", prefs.raiseWindow ? "Raise: ON" : "Raise: OFF", t, onToggleRaise, {
                   active: prefs.raiseWindow,
                   tip: "Bring Herdr to front when focusing an agent from OpenDeck",
                 }))
-                .child(chipButton("deck-reconnect", "Sync Now", t, onReconnect, {
-                  tip: "Force push current state to OpenDeck plugin",
+                .child(chipButton("deck-debug-toggle", showDiagnostics ? "Debug ▲" : "Debug ▼", t, onToggleDiagnostics, {
+                  active: showDiagnostics,
+                  tip: "Inspect live plugin diagnostics, crash logs, and recent commands",
+                }))
+                .child(chipButton("deck-reconnect", "Refresh", t, onReconnect, {
+                  tip: "Force redraw all OpenDeck keys and sync state",
                 })),
             ),
         )
-        .when(Boolean(bridge.lastCommand), (el) =>
+        .when(Boolean(bridge.lastCommand) && !showDiagnostics, (el) =>
           el.child(div().text_size(10).text_color(t.dim).child(`Last deck action: ${bridge.lastCommand}`)),
         )
         .when(!bridge.connected && Boolean(bridge.lastError), (el) =>
           el.child(div().text_size(10).text_color(t.blocked).child(`OpenDeck plugin not reachable (${bridge.lastError})`)),
+        )
+        .when(Boolean(showDiagnostics), (el) =>
+          el.child(
+            v_flex().w_full().pt(6).gap(4).border_t(1).border_color(t.border)
+              .child(
+                h_flex().w_full().items_center().justify_between()
+                  .child(
+                    div().text_size(10).font_semibold().text_color(t.foreground)
+                      .child(dbg
+                        ? `Sync: ${dbg.syncSource} · Mode: ${dbg.browseMode} · Overlay: ${dbg.overlay}`
+                        : "Diagnostics unavailable (plugin offline)"),
+                  )
+                  .child(chipButton("deck-clear-logs", "Clear Logs", t, onClearLogs, {
+                    tip: "Clear plugin.log, crash.log, and recent error history",
+                  })),
+              )
+              .when(Boolean(dbg), (inner) =>
+                inner
+                  .child(
+                    div().text_size(9.5).text_color(t.muted)
+                      .child(`Uptime ${dbg.uptimeSec ?? 0}s · ${dbg.agentCount ?? 0} agents · ${dbg.spaceCount ?? 0} spaces · ${dbg.providerCount ?? 0} providers · ${dbg.cachedInstances ?? 0} keys`),
+                  )
+                  .child(
+                    div().text_size(9.5).text_color(t.dim)
+                      .child(`Logs: ${dbg.paths?.pluginLog ?? "~/.config/herdr-app/data/opendeck/plugin.log"}`),
+                  )
+                  .when(recentErrors.length > 0, (errEl) =>
+                    errEl.child(
+                      div().text_size(9.5).text_color(t.blocked)
+                        .child(`Errors (${recentErrors.length}): ${recentErrors[recentErrors.length - 1]}`),
+                    ),
+                  )
+                  .when(recentCommands.length > 0, (cmdEl) =>
+                    cmdEl.child(
+                      div().text_size(9.5).text_color(t.dim)
+                        .child(`Recent: ${recentCommands.join(" · ")}`),
+                    ),
+                  ),
+              ),
+          ),
         ),
     );
 }

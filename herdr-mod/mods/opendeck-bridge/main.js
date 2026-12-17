@@ -7,6 +7,7 @@ import {
   exec,
   focused,
   hc,
+  knownAgents,
   layout,
   nextCommand,
   openOverlay,
@@ -16,6 +17,7 @@ import {
   settings,
   shared,
   spaces,
+  terminals,
   theme,
   themes,
   window as hostWindow,
@@ -49,6 +51,8 @@ export default class OpenDeckBridge extends View {
     this.bridge = new OpenDeckBridgeClient(() => this.prefs);
     this.stats = {};
     this.workingSince = {};
+    this.knownAgentsCache = [];
+    this.showDiagnostics = false;
     this.lastSnapshot = null;
 
     if (checking()) return;
@@ -56,6 +60,7 @@ export default class OpenDeckBridge extends View {
     // Periodic stats scan (context % and model name, matching Herdr's agents mod).
     cx.timer.every(BRIDGE_DEFAULTS.statsPeriodMs, (cx) => this.refreshStats(cx));
     this.refreshStats(cx);
+    this.refreshKnownAgents(cx);
 
     // Periodic push & sprite hydration loop.
     cx.timer.every(BRIDGE_DEFAULTS.pushIntervalMs, (cx) => this.syncNow(cx, false));
@@ -78,12 +83,19 @@ export default class OpenDeckBridge extends View {
       for (;;) {
         const cmd = await nextCommand();
         if (cmd === "reconnect") {
+          await this.bridge.forceRefresh();
           await this.syncNow(cx, true);
+          if (this.showDiagnostics) await this.bridge.fetchDebug();
+          cx.notify();
         } else if (cmd === "page-next") {
           await this.bridge.setPage({ delta: 1 });
           cx.notify();
         } else if (cmd === "page-prev") {
           await this.bridge.setPage({ delta: -1 });
+          cx.notify();
+        } else if (cmd === "diagnostics") {
+          this.showDiagnostics = !this.showDiagnostics;
+          if (this.showDiagnostics) await this.bridge.fetchDebug();
           cx.notify();
         }
       }
@@ -112,6 +124,19 @@ export default class OpenDeckBridge extends View {
     for (const addr of Object.keys(this.workingSince)) {
       if (!alive.has(addr)) delete this.workingSince[addr];
     }
+  }
+
+  refreshKnownAgents(cx) {
+    cx.spawn(async (innerCx) => {
+      try {
+        const list = await knownAgents();
+        if (Array.isArray(list) && list.length > 0) {
+          this.knownAgentsCache = list;
+          await this.syncNow(innerCx, false);
+          innerCx.notify();
+        }
+      } catch {}
+    });
   }
 
   refreshStats(cx) {
@@ -149,15 +174,17 @@ export default class OpenDeckBridge extends View {
     const sortMode = shared("agents.sort") === "grouped" ? "grouped" : "priority";
 
     const newMenu = shared("new-menu.agents");
-    const knownAgentsList = newMenu && typeof newMenu === "object"
+    const sharedKnown = newMenu && typeof newMenu === "object"
       ? (Array.isArray(newMenu[""]) ? newMenu[""] : Object.values(newMenu).find(Array.isArray) ?? [])
       : [];
+    const knownAgentsList = this.knownAgentsCache.length > 0 ? this.knownAgentsCache : sharedKnown;
 
     return {
       agentsModName,
       packConfig,
       snapshot: buildSnapshot({
         agentsList: list,
+        terminalsList: terminals(),
         spacesList: spaces(),
         knownAgentsList,
         focusedInfo: focused(),
@@ -254,8 +281,8 @@ export default class OpenDeckBridge extends View {
         onOpen: () => openOverlay({
           mod: "opendeck-bridge",
           kind: "window",
-          width: 460,
-          height: 610,
+          width: 480,
+          height: 660,
           key: "opendeck-bridge",
           keep: true,
         }),
@@ -263,18 +290,24 @@ export default class OpenDeckBridge extends View {
     }
 
     const overlayId = props()?.overlay ?? null;
+    const activeSpaceId = snapshot.spaces.find((s) => s.active)?.id ?? null;
+    const defaultAgent = snapshot.knownAgents.find((k) => k.installed) ?? snapshot.knownAgents[0] ?? null;
+
     return fullBridgeView({
       t,
       snapshot,
       bridge: this.bridge,
       prefs: this.prefs,
+      showDiagnostics: this.showDiagnostics,
       canClose: Boolean(overlayId),
       onClose: () => {
         if (overlayId) closeOverlay(overlayId);
       },
       onReconnect: () => {
         cx.spawn(async (innerCx) => {
+          await this.bridge.forceRefresh();
           await this.syncNow(innerCx, true);
+          if (this.showDiagnostics) await this.bridge.fetchDebug();
           innerCx.notify();
         });
       },
@@ -293,6 +326,17 @@ export default class OpenDeckBridge extends View {
       onFocusAgent: (address) => {
         run("agent.focus", { terminal: address });
       },
+      onNewAgent: () => {
+        const args = {};
+        if (activeSpaceId) args.space = activeSpaceId;
+        if (defaultAgent?.run?.length) args.argv = defaultAgent.run;
+        run("tab.new", args);
+      },
+      onNewSpace: () => {
+        const args = {};
+        if (defaultAgent?.run?.length) args.argv = defaultAgent.run;
+        run("space.new", args);
+      },
       onUrgent: () => {
         cx.spawn(async () => {
           await this.handleCommand({ type: "agent.urgent", payload: { raiseWindow: false } });
@@ -302,6 +346,22 @@ export default class OpenDeckBridge extends View {
         this.prefs = { ...this.prefs, raiseWindow: !this.prefs.raiseWindow };
         this.savePrefs();
         cx.notify();
+      },
+      onToggleDiagnostics: () => {
+        this.showDiagnostics = !this.showDiagnostics;
+        if (this.showDiagnostics) {
+          cx.spawn(async (innerCx) => {
+            await this.bridge.fetchDebug();
+            innerCx.notify();
+          });
+        }
+        cx.notify();
+      },
+      onClearLogs: () => {
+        cx.spawn(async (innerCx) => {
+          await this.bridge.clearLogs();
+          innerCx.notify();
+        });
       },
     });
   }

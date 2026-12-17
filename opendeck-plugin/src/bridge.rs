@@ -94,7 +94,9 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) -> std::
                 write_http_response(&mut stream, 200, "OK", &body).await
             }
             Err(err) => {
-                let body = json!({ "ok": false, "error": format!("Invalid snapshot JSON: {}", err) }).to_string();
+                let msg = format!("Invalid snapshot JSON: {}", err);
+                state.record_error(msg.clone()).await;
+                let body = json!({ "ok": false, "error": msg }).to_string();
                 write_http_response(&mut stream, 400, "Bad Request", &body).await
             }
         },
@@ -126,6 +128,44 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) -> std::
 
         ("POST", "/api/bridge-closed") => {
             state.mark_bridge_closed().await;
+            let body = json!({ "ok": true }).to_string();
+            write_http_response(&mut stream, 200, "OK", &body).await
+        }
+
+        ("GET", "/api/debug") => {
+            let report = state.debug_report().await;
+            write_http_response(&mut stream, 200, "OK", &report.to_string()).await
+        }
+
+        ("GET", "/api/logs") => {
+            let tail = query
+                .get("tail")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(80)
+                .clamp(1, 500);
+            let plugin_lines = crate::diagnostics::read_tail_lines(&crate::diagnostics::plugin_log_path(), tail);
+            let crash_lines = crate::diagnostics::read_tail_lines(&crate::diagnostics::crash_log_path(), tail);
+            let body = json!({
+                "ok": true,
+                "pluginLogPath": crate::diagnostics::plugin_log_path(),
+                "crashLogPath": crate::diagnostics::crash_log_path(),
+                "hasCrashes": !crash_lines.is_empty(),
+                "pluginLog": plugin_lines,
+                "crashLog": crash_lines,
+            })
+            .to_string();
+            write_http_response(&mut stream, 200, "OK", &body).await
+        }
+
+        ("POST", "/api/debug/refresh") => {
+            state.render_notify.notify_waiters();
+            let body = json!({ "ok": true }).to_string();
+            write_http_response(&mut stream, 200, "OK", &body).await
+        }
+
+        ("POST", "/api/debug/clear-logs") => {
+            state.clear_errors().await;
+            let _ = std::fs::remove_file(crate::diagnostics::crash_log_path());
             let body = json!({ "ok": true }).to_string();
             write_http_response(&mut stream, 200, "OK", &body).await
         }

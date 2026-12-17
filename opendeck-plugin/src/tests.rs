@@ -211,6 +211,29 @@ async fn bridge_http_endpoints_push_state_and_long_poll_commands() {
     );
     let page_resp = raw_http(port, &page_req).await;
     assert!(page_resp.contains(r#""page":1"#));
+
+    // 5. GET /api/debug returns live diagnostics, log paths, and recent commands
+    let debug_resp = raw_http(port, "GET /api/debug HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+    assert!(debug_resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(debug_resp.contains(r#""ok":true"#));
+    assert!(debug_resp.contains(r#""pluginLog""#));
+    assert!(debug_resp.contains(r#""crashLog""#));
+    assert!(debug_resp.contains(r#""agent.focus""#));
+
+    // 6. GET /api/logs?tail=10 returns structured log payload
+    let logs_resp = raw_http(port, "GET /api/logs?tail=10 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+    assert!(logs_resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(logs_resp.contains(r#""pluginLog""#));
+    assert!(logs_resp.contains(r#""crashLog""#));
+
+    // 7. POST /api/debug/refresh and POST /api/debug/clear-logs return 200 OK
+    let refresh_resp = raw_http(port, "POST /api/debug/refresh HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n").await;
+    assert!(refresh_resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(refresh_resp.contains(r#""ok":true"#));
+
+    let clear_resp = raw_http(port, "POST /api/debug/clear-logs HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n").await;
+    assert!(clear_resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(clear_resp.contains(r#""ok":true"#));
 }
 
 #[test]
@@ -277,10 +300,11 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     // 2. Toggle New Agent / New Space Launcher Menu and verify inline New Space toggle
     state.toggle_new_agent_menu().await;
     match state.get_overlay().await {
-        DeckOverlay::NewAgentMenu { space_id, space_name, create_new_space } => {
+        DeckOverlay::NewAgentMenu { space_id, space_name, create_new_space, menu_page } => {
             assert_eq!(space_id.as_deref(), Some("sp1"));
             assert_eq!(space_name, "plutus-ios");
             assert_eq!(create_new_space, false);
+            assert_eq!(menu_page, 0);
         }
         other => panic!("Expected NewAgentMenu, got {:?}", other),
     }
@@ -289,17 +313,17 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     assert_eq!(providers[0].key, "claude");
     assert_eq!(providers[1].key, "antigravity");
 
-    let slot2_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", false, &providers, &theme);
+    let slot2_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", false, &providers, 0, 1, &theme);
     assert!(slot2_svg.contains("CLAUDE"));
     assert!(slot2_svg.contains("plutus-ios"));
     assert!(slot2_svg.contains("#D97757"));
 
     // Flip target to New Space inside the launcher -> cards now show NEW SPACE!
     state.flip_new_agent_target().await;
-    let slot2_new_space_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", true, &providers, &theme);
+    let slot2_new_space_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", true, &providers, 0, 1, &theme);
     assert!(slot2_new_space_svg.contains("NEW SPACE"));
 
-    let slot3_svg = render_new_agent_menu_slot_svg(3, "plutus-ios", false, &providers, &theme);
+    let slot3_svg = render_new_agent_menu_slot_svg(3, "plutus-ios", false, &providers, 0, 1, &theme);
     assert!(slot3_svg.contains("AGY"));
     assert!(!slot3_svg.contains("currentColor"));
 
@@ -313,9 +337,9 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
 
     // 3. Space Switcher menu + Active Space Filter
     state.toggle_space_menu().await;
-    assert!(matches!(state.get_overlay().await, DeckOverlay::SpaceMenu));
+    assert!(matches!(state.get_overlay().await, DeckOverlay::SpaceMenu { menu_page: 0 }));
     let spaces = state.spaces_list().await;
-    let space_slot_svg = render_space_menu_slot_svg(2, &spaces, &theme);
+    let space_slot_svg = render_space_menu_slot_svg(2, &spaces, 0, 1, &theme);
     assert!(space_slot_svg.contains("plutus-ios"));
     assert!(space_slot_svg.contains("ACTIVE"));
 
@@ -372,4 +396,80 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     // 6. Offline card renders OPEN HERDR launcher!
     let offline_svg = render_agent_slot_svg(None, 1, 0, 1, &theme, false);
     assert!(offline_svg.contains("OPEN HERDR"));
+}
+
+#[tokio::test]
+async fn overlays_paginate_all_providers_and_spaces_across_multiple_pages() {
+    let state = AppState::new();
+    let mut snap = sample_snapshot(2);
+    snap.known_agents = ["claude", "antigravity", "pi", "codex", "gemini", "opencode", "aider"]
+        .into_iter()
+        .map(|k| KnownAgentInfo {
+            key: k.into(),
+            name: k.to_uppercase(),
+            run: vec![k.into()],
+            installed: true,
+            icon_svg: None,
+            tint: false,
+        })
+        .collect();
+    snap.spaces = (1..=8)
+        .map(|i| SpaceSnapshot {
+            id: format!("sp{}", i),
+            index: i,
+            name: format!("space-{}", i),
+            active: i == 1,
+            status: None,
+        })
+        .collect();
+    state.update_snapshot(snap).await;
+
+    // 1. NewAgentMenu paginates 7 providers across 2 pages (4 per page on 6-key deck)
+    state.toggle_new_agent_menu().await;
+    let (p0_items, p0, total_p) = state.launcher_providers_page(0).await;
+    assert_eq!(total_p, 2);
+    assert_eq!(p0, 0);
+    assert_eq!(p0_items.len(), 4);
+    assert_eq!(p0_items[0].key, "claude");
+    assert_eq!(p0_items[3].key, "codex");
+
+    // Step overlay page forward -> page 1 shows remaining 3 providers
+    assert!(state.step_overlay_page(1, true).await);
+    assert!(matches!(state.get_overlay().await, DeckOverlay::NewAgentMenu { menu_page: 1, .. }));
+    let (p1_items, p1, total_p) = state.launcher_providers_page(1).await;
+    assert_eq!(p1, 1);
+    assert_eq!(total_p, 2);
+    assert_eq!(p1_items.len(), 3);
+    assert_eq!(p1_items[0].key, "gemini");
+    assert_eq!(p1_items[2].key, "aider");
+
+    // Slot 1 shows page indicator P2/2 when > 1 page
+    let theme = ThemePalette::default();
+    let back_svg = render_new_agent_menu_slot_svg(1, "space-1", false, &p1_items, p1, total_p, &theme);
+    assert!(back_svg.contains("P2/2"));
+
+    // Wrap forward back to page 0
+    assert!(state.step_overlay_page(1, true).await);
+    assert!(matches!(state.get_overlay().await, DeckOverlay::NewAgentMenu { menu_page: 0, .. }));
+
+    // 2. SpaceMenu paginates 8 spaces across 2 pages (5 per page on 6-key deck)
+    state.toggle_space_menu().await;
+    let (s0_items, s0, total_s) = state.spaces_menu_page(0).await;
+    assert_eq!(total_s, 2);
+    assert_eq!(s0, 0);
+    assert_eq!(s0_items.len(), 5);
+    assert_eq!(s0_items[0].id, "sp1");
+    assert_eq!(s0_items[4].id, "sp5");
+
+    assert!(state.step_overlay_page(1, true).await);
+    assert!(matches!(state.get_overlay().await, DeckOverlay::SpaceMenu { menu_page: 1 }));
+    let (s1_items, s1, total_s) = state.spaces_menu_page(1).await;
+    assert_eq!(s1, 1);
+    assert_eq!(total_s, 2);
+    assert_eq!(s1_items.len(), 3);
+    assert_eq!(s1_items[0].id, "sp6");
+    assert_eq!(s1_items[2].id, "sp8");
+
+    let space_back_svg = render_space_menu_slot_svg(1, &s1_items, s1, total_s, &theme);
+    assert!(space_back_svg.contains("SPACES 2/2"));
 }

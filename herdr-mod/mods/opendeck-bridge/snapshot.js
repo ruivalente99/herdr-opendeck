@@ -55,19 +55,34 @@ export function cleanTitle(value) {
     .trim();
 }
 
-export function agentDisplayTitle(agent) {
+function isTellingTitle(cleaned, raw, agent) {
   const prog = agent?.program?.name ?? "";
-  const live = cleanTitle(agent?.title);
-  const pathLike = /^[~/]|^[A-Za-z]:\\/.test(String(agent?.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live
-    && live !== agent?.address
-    && live !== prog
+  const pathLike = /^[~/]|^[A-Za-z]:\\/.test(String(raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  return Boolean(
+    cleaned
+    && cleaned !== agent?.address
+    && cleaned !== prog
     && !pathLike
-    && !live.includes("@")
-    && live.toLowerCase() !== String(agent?.program?.key ?? "").toLowerCase();
+    && !cleaned.includes("@")
+    && cleaned.toLowerCase() !== String(agent?.program?.key ?? "").toLowerCase(),
+  );
+}
+
+export function agentDisplayTitle(agent, terminalInfo = null) {
+  const prog = agent?.program?.name ?? "";
   if (agent?.pane_name) return agent.pane_name;
-  if (telling) return live;
-  if (agent?.tab_name && agent.tab_name !== String(agent.tab_index)) return agent.tab_name;
+
+  const rawReport = terminalInfo?.report?.msg ?? agent?.report?.msg ?? "";
+  const reportTitle = cleanTitle(rawReport);
+  if (isTellingTitle(reportTitle, rawReport, agent)) return reportTitle;
+
+  const rawLive = agent?.title ?? terminalInfo?.title ?? "";
+  const live = cleanTitle(rawLive);
+  if (isTellingTitle(live, rawLive, agent)) return live;
+
+  if (agent?.tab_name && agent.tab_name !== String(agent.tab_index) && !/^\d+$/.test(agent.tab_name)) {
+    return agent.tab_name;
+  }
   return prog || agent?.space_name || agent?.address || "Agent";
 }
 
@@ -153,6 +168,7 @@ export function paginate(items, page, pageSize = 6) {
  */
 export function buildSnapshot({
   agentsList,
+  terminalsList,
   spacesList,
   knownAgentsList,
   focusedInfo,
@@ -168,14 +184,27 @@ export function buildSnapshot({
   resolveIconSvg,
   now = Date.now(),
 }) {
+  const terminalByAddress = new Map(
+    (Array.isArray(terminalsList) ? terminalsList : [])
+      .filter((term) => term && typeof term.address === "string")
+      .map((term) => [term.address, term]),
+  );
   const ordered = sortAgents(agentsList, spacesList, sortMode);
   const agents = ordered.map((a) => {
     const status = normalizeStatus(a.status);
     const stats = statsByAddress?.[a.address] ?? {};
     const workingSince = workingSinceByAddress?.[a.address] ?? now;
     const workingFor = status === "working" ? Math.max(0, now - workingSince) : 0;
-    const hero = resolveHero(a.address);
+    const terminalInfo = terminalByAddress.get(a.address) ?? null;
     const progIconPath = a.program?.icon ?? null;
+    const progIconSvg = progIconPath && typeof resolveIconSvg === "function" ? resolveIconSvg(progIconPath) : null;
+    const resolvedHero = resolveHero(a.address);
+    // When no character pack is active and an official provider icon exists, keep hero sprite null
+    // so OpenDeck displays the crisp provider logo prominently instead of a generic placeholder.
+    const useProviderFallback = !packConfig && Boolean(progIconPath);
+    const hero = useProviderFallback
+      ? { id: a.program?.key ?? "agent", name: a.program?.name ?? a.app ?? "Agent", spritePath: null, svg: null }
+      : resolvedHero;
     return {
       address: a.address,
       pane: a.pane ?? null,
@@ -184,12 +213,12 @@ export function buildSnapshot({
       tab: a.tab ?? null,
       tabIndex: a.tab_index ?? 0,
       tabName: a.tab_name ?? "",
-      title: agentDisplayTitle(a),
+      title: agentDisplayTitle(a, terminalInfo),
       status,
       mood: moodForAgent(status, workingFor, packConfig),
       program: a.program?.name ?? a.app ?? "Agent",
       programIconPath: progIconPath,
-      programIconSvg: progIconPath && typeof resolveIconSvg === "function" ? resolveIconSvg(progIconPath) : null,
+      programIconSvg: progIconSvg,
       programTint: Boolean(a.program?.tint),
       model: stats.model ?? null,
       ctx: typeof stats.ctx === "number" ? stats.ctx : null,

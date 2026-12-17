@@ -3,8 +3,8 @@
   "title": "OpenDeck Bridge",
   "overlay": {
     "kind": "window",
-    "width": 460,
-    "height": 610,
+    "width": 480,
+    "height": 660,
     "key": "opendeck-bridge",
     "keep": true
   },
@@ -18,9 +18,14 @@
       "words": "opendeck stream deck ajazz akp03e controller agents characters bridge"
     },
     {
-      "title": "OpenDeck: Reconnect Bridge",
+      "title": "OpenDeck: Reconnect & Refresh Deck",
       "command": "opendeck-bridge.reconnect",
-      "words": "opendeck bridge reconnect sync deck"
+      "words": "opendeck bridge reconnect sync refresh deck"
+    },
+    {
+      "title": "OpenDeck: Toggle Diagnostics",
+      "command": "opendeck-bridge.diagnostics",
+      "words": "opendeck debug diagnostics logs crash"
     },
     {
       "title": "OpenDeck: Next Agent Page",

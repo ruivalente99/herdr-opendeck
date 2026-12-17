@@ -152,7 +152,7 @@ impl Action for AgentDialAction {
                 if pressed {
                     let cmd = if step > 0 { "space.next" } else { "space.prev" };
                     self.state.enqueue_command(cmd, json!({})).await;
-                } else {
+                } else if !self.state.step_overlay_page(step, settings.wrap).await {
                     self.state.close_overlay().await;
                     self.state.step_page(step, settings.wrap).await;
                 }

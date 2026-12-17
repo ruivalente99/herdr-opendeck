@@ -94,18 +94,22 @@ impl Action for PageNavAction {
 
     async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
         let held_ms = self.state.take_key_held_ms(&instance.instance_id).await;
-        self.state.close_overlay().await;
         if held_ms >= 550 {
-            // Long press always resets to Page 1.
+            // Long press closes any menu and resets to Page 1.
+            self.state.close_overlay().await;
             self.state.set_page(0).await;
             return Ok(());
         }
 
         match settings.direction.as_str() {
             "prev" => {
-                self.state.step_page(-1, settings.wrap).await;
+                if !self.state.step_overlay_page(-1, settings.wrap).await {
+                    self.state.close_overlay().await;
+                    self.state.step_page(-1, settings.wrap).await;
+                }
             }
             "indicator" => {
+                self.state.close_overlay().await;
                 // On an indicator key, tap jumps to the urgent agent's page (or page 1).
                 if let Some(urgent) = self.state.urgent_agent().await {
                     if urgent.status == "blocked" || urgent.status == "done" {
@@ -119,7 +123,10 @@ impl Action for PageNavAction {
                 self.state.set_page(0).await;
             }
             _ => {
-                self.state.step_page(1, settings.wrap).await;
+                if !self.state.step_overlay_page(1, settings.wrap).await {
+                    self.state.close_overlay().await;
+                    self.state.step_page(1, settings.wrap).await;
+                }
             }
         }
         Ok(())
