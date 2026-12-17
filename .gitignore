@@ -2,6 +2,10 @@
 opendeck-plugin/target/
 opendeck-plugin/plugin-bundle/com.ruivalente.herdr-deck.sdPlugin/bin/
 
+# Herdr auto-generated typings
+gpui-kit.d.ts
+herdr.d.ts
+
 # Node / macOS
 node_modules/
 .DS_Store
