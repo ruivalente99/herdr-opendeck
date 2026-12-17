@@ -55,7 +55,6 @@ pub async fn render_instance(
         "tabs" => "Tabs".to_string(),
         "zoom" => "Herdr\nZoom".to_string(),
         "panes" => "Switch\nPanes".to_string(),
-        "tuner" => "Model &\nEffort".to_string(),
         _ => format!("Page\n{}/{}", meta.page + 1, meta.total_pages),
     };
     instance.set_title(Some(title), None).await
@@ -149,18 +148,6 @@ impl Action for AgentDialAction {
                 let dir = if step > 0 { "right" } else { "left" };
                 self.state.enqueue_command("pane.go", json!({ "direction": dir })).await;
             }
-            "tuner" => {
-                let cmd = if pressed {
-                    if step > 0 { "agent-tuner.preset-deep" } else { "agent-tuner.preset-fast" }
-                } else if step > 0 {
-                    "agent-tuner.effort-up"
-                } else {
-                    "agent-tuner.effort-down"
-                };
-                self.state
-                    .enqueue_command("mod.command", json!({ "command": cmd }))
-                    .await;
-            }
             _ => {
                 if pressed {
                     let cmd = if step > 0 { "space.next" } else { "space.prev" };
@@ -215,12 +202,6 @@ impl Action for AgentDialAction {
             }
             "panes" => {
                 self.state.enqueue_command("pane.zoom", json!({})).await;
-            }
-            "tuner" => {
-                let mod_name = if held_ms >= 550 { "usage-radar" } else { "agent-tuner" };
-                self.state
-                    .enqueue_command("mod.open", json!({ "name": mod_name }))
-                    .await;
             }
             _ => {
                 if held_ms >= 550 {

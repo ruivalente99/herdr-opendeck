@@ -1395,23 +1395,6 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
                 maybe_raise_herdr(payload).await;
             }
         }
-        "mod.command" => {
-            if let Some(cmd) = payload.get("command").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                run_herdr_do(&bin, cmd, None).await;
-            }
-        }
-        "terminal.send_text" => {
-            if let Some(text) = payload.get("text").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                let hc_bin = crate::herdr_sync::resolve_hc_bin();
-                let mut cmd = tokio::process::Command::new(hc_bin);
-                cmd.arg("send");
-                if let Some(t) = terminal {
-                    cmd.arg(t);
-                }
-                cmd.arg(text);
-                let _ = cmd.output().await;
-            }
-        }
         _ => {}
     }
 }

@@ -249,7 +249,6 @@ export default class OpenDeckBridge extends View {
     return executeDeckCommand(cmd, {
       run,
       exec,
-      hc,
       agents,
       focused,
       themes,

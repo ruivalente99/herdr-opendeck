@@ -24,7 +24,7 @@ export function pickUrgentAgent(agentsList) {
 export async function executeDeckCommand(cmd, env) {
   if (!cmd || typeof cmd.type !== "string") return false;
   const payload = cmd.payload && typeof cmd.payload === "object" ? cmd.payload : {};
-  const { run, exec, hc, agents, focused, themes, settings, packConfig, raiseWindowEnabled, platform } = env;
+  const { run, exec, agents, focused, themes, settings, packConfig, raiseWindowEnabled, platform } = env;
 
   const maybeRaise = async (forceFlag) => {
     const shouldRaise = typeof forceFlag === "boolean" ? forceFlag : Boolean(raiseWindowEnabled);
@@ -244,21 +244,6 @@ export async function executeDeckCommand(cmd, env) {
       if (!payload.name) return false;
       run("mod.open", { name: String(payload.name) });
       await maybeRaise(payload.raiseWindow);
-      return true;
-    }
-
-    case "mod.command": {
-      const command = typeof payload.command === "string" ? payload.command.trim() : "";
-      if (!command) return false;
-      run(command);
-      return true;
-    }
-
-    case "terminal.send_text": {
-      const text = typeof payload.text === "string" ? payload.text.trim() : "";
-      if (!text || typeof hc !== "function") return false;
-      const target = payload.terminal ?? focused()?.terminal;
-      await hc(target ? ["send", String(target), text] : ["send", text]);
       return true;
     }
 

@@ -141,46 +141,6 @@ impl Action for QuickAgentAction {
                     .enqueue_command("mod.open", json!({ "name": "opendeck-bridge" }))
                     .await;
             }
-            "usage_radar" => {
-                self.state
-                    .enqueue_command("mod.open", json!({ "name": "usage-radar" }))
-                    .await;
-            }
-            "agent_tuner" => {
-                self.state
-                    .enqueue_command("mod.open", json!({ "name": "agent-tuner" }))
-                    .await;
-            }
-            "tuner_fast" => {
-                self.state
-                    .enqueue_command("mod.command", json!({ "command": "agent-tuner.preset-fast" }))
-                    .await;
-            }
-            "tuner_balanced" => {
-                self.state
-                    .enqueue_command("mod.command", json!({ "command": "agent-tuner.preset-balanced" }))
-                    .await;
-            }
-            "tuner_deep" => {
-                self.state
-                    .enqueue_command("mod.command", json!({ "command": "agent-tuner.preset-deep" }))
-                    .await;
-            }
-            "tuner_max" => {
-                self.state
-                    .enqueue_command("mod.command", json!({ "command": "agent-tuner.preset-max" }))
-                    .await;
-            }
-            "compact_context" => {
-                self.state
-                    .enqueue_command("terminal.send_text", json!({ "text": "/compact" }))
-                    .await;
-            }
-            "cycle_mode" => {
-                self.state
-                    .enqueue_command("agent.send_key", json!({ "keys": "shift-tab" }))
-                    .await;
-            }
             "custom_key" => {
                 let k = settings.custom_key.trim();
                 if !k.is_empty() {
