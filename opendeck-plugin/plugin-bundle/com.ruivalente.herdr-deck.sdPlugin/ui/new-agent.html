@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Herdr New Agent</title>
+  <title>Herdr New Agent / Space</title>
   <style>
     :root { color-scheme: dark; }
     body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
@@ -15,9 +15,18 @@
 </head>
 <body>
   <div class="field">
-    <label for="provider">Agent to Launch (in active Space / Fleet)</label>
+    <label for="target">Destination</label>
+    <select id="target">
+      <option value="current_space">Active Space / Fleet (new tab)</option>
+      <option value="new_space">Create a New Space / Fleet</option>
+    </select>
+    <div class="hint">In Picker mode, Slot 6 on your deck also toggles between Active Space and New Space on the fly (hold Slot 6 to launch an empty Shell).</div>
+  </div>
+
+  <div class="field">
+    <label for="provider">Agent to Launch</label>
     <select id="provider">
-      <option value="picker">Open 6-Key Provider Picker (Claude / AGY / Copilot / Shell)</option>
+      <option value="picker">Open Provider Picker (Claude / AGY / Copilot / + New Space)</option>
       <option value="antigravity">Antigravity (agy)</option>
       <option value="claude">Claude Code (claude)</option>
       <option value="copilot">GitHub Copilot (copilot)</option>
@@ -28,7 +37,11 @@
       <option value="shell">Empty Shell Terminal</option>
       <option value="custom">Custom Command</option>
     </select>
-    <div class="hint">In Picker mode, tap opens your installed Herdr agents across the 6 LCD keys; hold launches your first installed agent directly.</div>
+  </div>
+
+  <div class="field" id="folderField" style="display: none;">
+    <label for="folder">Project Folder (optional, for New Space)</label>
+    <input id="folder" type="text" placeholder="Leave blank to inherit focused folder" />
   </div>
 
   <div class="field" id="customField" style="display: none;">
@@ -43,29 +56,40 @@
 
   <script src="pi-common.js"></script>
   <script>
+    const targetEl = document.getElementById("target");
     const providerEl = document.getElementById("provider");
+    const folderField = document.getElementById("folderField");
+    const folderEl = document.getElementById("folder");
     const customField = document.getElementById("customField");
     const customEl = document.getElementById("customCommand");
     const raiseEl = document.getElementById("raiseWindow");
 
     function updateVisibility() {
       customField.style.display = providerEl.value === "custom" ? "flex" : "none";
+      folderField.style.display = targetEl.value === "new_space" ? "flex" : "none";
     }
 
     HerdrPI.init(
-      { provider: "picker", customCommand: "", raiseWindow: true },
+      { target: "current_space", provider: "picker", folder: "", customCommand: "", raiseWindow: true },
       (s) => {
+        targetEl.value = s.target || "current_space";
         providerEl.value = s.provider || "picker";
+        folderEl.value = s.folder || "";
         customEl.value = s.customCommand || "";
         raiseEl.checked = s.raiseWindow !== false;
         updateVisibility();
       }
     );
 
+    targetEl.addEventListener("change", () => {
+      updateVisibility();
+      HerdrPI.save({ target: targetEl.value });
+    });
     providerEl.addEventListener("change", () => {
       updateVisibility();
       HerdrPI.save({ provider: providerEl.value });
     });
+    folderEl.addEventListener("input", () => HerdrPI.save({ folder: folderEl.value }));
     customEl.addEventListener("input", () => HerdrPI.save({ customCommand: customEl.value }));
     raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));
   </script>

@@ -547,6 +547,7 @@ pub fn render_action_svg(
         "pin" => ("PIN", "PIN AGENT", &theme.accent),
         "zoom" => ("⛶", "ZOOM PANE", &theme.accent),
         "new_agent" => ("+", "NEW AGENT", &theme.accent),
+        "new_space" => ("⊞", "NEW SPACE", &theme.done),
         "theme_toggle" => ("◐", "THEME", &theme.accent),
         "space_filter" => ("⏣", "SPACE FILTER", &theme.accent),
         "browse_mode" => ("⊞", "BY SPACE", &theme.accent),
@@ -667,44 +668,78 @@ pub fn render_agent_menu_slot_svg(
     )
 }
 
-/// Renders one of the 6 LCD keys while the New Agent Launcher Menu is open.
+/// Renders one of the LCD keys while the New Agent / New Space Launcher Menu is open.
 pub fn render_new_agent_menu_slot_svg(
     slot_num: usize,
     space_name: &str,
+    create_new_space: bool,
     providers: &[KnownAgentInfo],
     theme: &ThemePalette,
 ) -> String {
-    let space = truncate_chars(space_name, 12);
+    let target_label = if create_new_space {
+        "NEW SPACE".to_string()
+    } else {
+        truncate_chars(space_name, 12)
+    };
+    let target_color = if create_new_space { &theme.accent } else { &theme.muted };
+
     if slot_num == 1 {
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{muted}" stroke-width="4"/>
   <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{muted}">←</text>
   <text x="72" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">BACK</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{muted}">{space}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{tcol}">{target}</text>
 </svg>"##,
             s = CARD_SIZE,
             surface = xml_escape(&theme.surface),
             muted = xml_escape(&theme.muted),
             fg = xml_escape(&theme.foreground),
-            space = xml_escape(&space),
+            tcol = xml_escape(target_color),
+            target = xml_escape(&target_label),
         );
     }
 
     if slot_num == 6 {
+        let (bg, border, glyph, title, sub) = if create_new_space {
+            (&theme.surface, &theme.accent, "⊞", "NEW SPACE", "TAP: CURRENT")
+        } else {
+            (&theme.background, &theme.border, "+⊞", "NEW SPACE", "HOLD: SHELL")
+        };
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="5"/>
+  <text x="72" y="62" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900" fill="{acc}">{glyph}</text>
+  <text x="72" y="100" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="900" fill="{fg}">{title}</text>
+  <text x="72" y="126" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" fill="{muted}">{sub}</text>
+</svg>"##,
+            s = CARD_SIZE,
+            bg = xml_escape(bg),
+            border = xml_escape(border),
+            acc = xml_escape(if create_new_space { &theme.accent } else { &theme.done }),
+            glyph = glyph,
+            fg = xml_escape(&theme.foreground),
+            title = title,
+            muted = xml_escape(&theme.muted),
+            sub = sub,
+        );
+    }
+
+    if slot_num == 7 {
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{border}" stroke-width="4"/>
   <text x="72" y="64" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900" fill="{muted}">&gt;_</text>
   <text x="72" y="102" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">SHELL</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{muted}">{space}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{tcol}">{target}</text>
 </svg>"##,
             s = CARD_SIZE,
             bg = xml_escape(&theme.background),
             border = xml_escape(&theme.border),
             muted = xml_escape(&theme.muted),
             fg = xml_escape(&theme.foreground),
-            space = xml_escape(&space),
+            tcol = xml_escape(target_color),
+            target = xml_escape(&target_label),
         );
     }
 
@@ -721,7 +756,13 @@ pub fn render_new_agent_menu_slot_svg(
     };
 
     let label = short_provider(&p.key);
-    let col = if p.installed { &theme.done } else { &theme.accent };
+    let col = if create_new_space {
+        &theme.accent
+    } else if p.installed {
+        &theme.done
+    } else {
+        &theme.accent
+    };
     let center_visual = p
         .icon_svg
         .as_deref()
@@ -746,7 +787,7 @@ pub fn render_new_agent_menu_slot_svg(
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="5"/>
   {center_visual}
   <text x="72" y="98" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="900" fill="{fg}">{label}</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{space}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{tcol}">{target}</text>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(&theme.background),
@@ -754,17 +795,18 @@ pub fn render_new_agent_menu_slot_svg(
         center_visual = center_visual,
         fg = xml_escape(&theme.foreground),
         label = xml_escape(&label),
-        muted = xml_escape(&theme.muted),
-        space = xml_escape(&space),
+        tcol = xml_escape(target_color),
+        target = xml_escape(&target_label),
     )
 }
 
-/// Renders the dedicated "New Agent" button key (shows provider SVG icon or + NEW + active space name).
+/// Renders the dedicated "New Agent / Space" button key.
 pub fn render_new_agent_button_svg(
     provider_mode: &str,
     provider_icon_svg: Option<&str>,
     provider_tint: bool,
     space_name: &str,
+    create_new_space: bool,
     menu_open: bool,
     theme: &ThemePalette,
     connected: bool,
@@ -772,30 +814,36 @@ pub fn render_new_agent_button_svg(
     if !connected {
         return render_open_herdr_svg(theme);
     }
-    let space = truncate_chars(space_name, 12);
+    let bottom = if create_new_space {
+        "NEW SPACE".to_string()
+    } else {
+        truncate_chars(space_name, 12)
+    };
     if menu_open {
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{surface}" stroke="{accent}" stroke-width="5"/>
   <text x="72" y="64" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900" fill="{accent}">✕</text>
   <text x="72" y="102" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="{fg}">CLOSE</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{space}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{muted}">{bottom}</text>
 </svg>"##,
             s = CARD_SIZE,
             surface = xml_escape(&theme.surface),
             accent = xml_escape(&theme.accent),
             fg = xml_escape(&theme.foreground),
             muted = xml_escape(&theme.muted),
-            space = xml_escape(&space),
+            bottom = xml_escape(&bottom),
         );
     }
 
-    let title = match provider_mode {
-        "" | "picker" => "NEW AGENT".to_string(),
-        "shell" => "NEW SHELL".to_string(),
-        other => short_provider(other),
+    let title = match (provider_mode, create_new_space) {
+        ("" | "picker", true) => "NEW SPACE".to_string(),
+        ("" | "picker", false) => "NEW AGENT".to_string(),
+        ("shell", true) => "NEW SPACE".to_string(),
+        ("shell", false) => "NEW SHELL".to_string(),
+        (other, _) => short_provider(other),
     };
-    let col = if connected { &theme.done } else { &theme.dim };
+    let col = if create_new_space { &theme.accent } else { &theme.done };
 
     let top_visual = provider_icon_svg
         .and_then(|svg| embed_provider_icon(svg, provider_tint, 47, 18, 50, &theme.foreground))
@@ -808,9 +856,11 @@ pub fn render_new_agent_button_svg(
             )
         })
         .unwrap_or_else(|| {
+            let sym = if create_new_space { "+⊞" } else { "+" };
             format!(
-                r#"<text x="72" y="62" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="900" fill="{col}">+</text>"#,
+                r#"<text x="72" y="62" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="900" fill="{col}">{sym}</text>"#,
                 col = xml_escape(col),
+                sym = sym,
             )
         });
 
@@ -819,7 +869,7 @@ pub fn render_new_agent_button_svg(
   <rect x="4" y="4" width="136" height="136" rx="18" fill="{bg}" stroke="{col}" stroke-width="5"/>
   {top_visual}
   <text x="72" y="102" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="800" fill="{fg}">{title}</text>
-  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="{muted}">{space}</text>
+  <text x="72" y="128" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="{bcol}">{bottom}</text>
 </svg>"##,
         s = CARD_SIZE,
         bg = xml_escape(&theme.background),
@@ -827,8 +877,8 @@ pub fn render_new_agent_button_svg(
         top_visual = top_visual,
         fg = xml_escape(&theme.foreground),
         title = xml_escape(&title),
-        muted = xml_escape(&theme.muted),
-        space = xml_escape(&space),
+        bcol = xml_escape(if create_new_space { &theme.accent } else { &theme.muted }),
+        bottom = xml_escape(&bottom),
     )
 }
 

@@ -12,9 +12,13 @@ use std::sync::Arc;
 pub struct NewAgentSettings {
     /// "picker" | "antigravity" | "claude" | "copilot" | "pi" | "codex" | "gemini" | "opencode" | "shell" | "custom"
     pub provider: String,
+    /// Where to create it: "current_space" | "new_space"
+    pub target: String,
+    /// Optional working folder path when creating a new space.
+    pub folder: String,
     /// Custom command string (space-separated argv) when provider == "custom".
     pub custom_command: String,
-    /// Bring Herdr window to foreground when launching a new agent.
+    /// Bring Herdr window to foreground when launching.
     pub raise_window: bool,
 }
 
@@ -22,6 +26,8 @@ impl Default for NewAgentSettings {
     fn default() -> Self {
         Self {
             provider: "picker".to_string(),
+            target: "current_space".to_string(),
+            folder: String::new(),
             custom_command: String::new(),
             raise_window: true,
         }
@@ -59,6 +65,7 @@ pub async fn render_instance(
     let theme = snapshot.as_ref().map(|s| s.theme.clone()).unwrap_or_else(ThemePalette::default);
     let (_space_id, space_name) = state.active_space().await;
     let menu_open = matches!(state.get_overlay().await, DeckOverlay::NewAgentMenu { .. });
+    let create_new_space = settings.target == "new_space";
     let (icon_svg, icon_tint) = if settings.provider != "picker" && settings.provider != "shell" && settings.provider != "custom" {
         state.provider_icon(&settings.provider).await
     } else {
@@ -69,6 +76,7 @@ pub async fn render_instance(
         icon_svg.as_deref(),
         icon_tint,
         &space_name,
+        create_new_space,
         menu_open,
         &theme,
         meta.connected,
@@ -79,6 +87,36 @@ pub async fn render_instance(
 
 pub struct NewAgentAction {
     pub state: Arc<AppState>,
+}
+
+impl NewAgentAction {
+    async fn spawn_for_target(&self, settings: &NewAgentSettings, argv: Option<Vec<String>>) {
+        let folder = settings.folder.trim();
+        if settings.target == "new_space" {
+            self.state
+                .enqueue_command(
+                    "space.new",
+                    json!({
+                        "argv": argv,
+                        "folder": if folder.is_empty() { None } else { Some(folder) },
+                        "raiseWindow": settings.raise_window,
+                    }),
+                )
+                .await;
+        } else {
+            let (space_id, _) = self.state.active_space().await;
+            self.state
+                .enqueue_command(
+                    "agent.new",
+                    json!({
+                        "space": space_id,
+                        "argv": argv,
+                        "raiseWindow": settings.raise_window,
+                    }),
+                )
+                .await;
+        }
+    }
 }
 
 #[async_trait]
@@ -118,50 +156,32 @@ impl Action for NewAgentAction {
             return Ok(());
         }
         let is_picker = settings.provider.is_empty() || settings.provider == "picker";
+        let default_new_space = settings.target == "new_space";
 
-        // Picker mode: tap opens/closes the 6-key provider launcher; long press launches default installed agent!
+        // Picker mode: tap opens/closes launcher (with Slot 6 toggle for Current Space <-> New Space);
+        // long press launches your first installed agent directly in the configured target!
         if is_picker {
             if held_ms >= 550 {
-                let (space_id, _) = self.state.active_space().await;
                 let providers = self.state.launcher_providers().await;
                 let argv = providers.first().map(|p| p.run.clone());
                 self.state.close_overlay().await;
-                self.state
-                    .enqueue_command(
-                        "agent.new",
-                        json!({
-                            "space": space_id,
-                            "argv": argv,
-                            "raiseWindow": settings.raise_window,
-                        }),
-                    )
-                    .await;
+                self.spawn_for_target(settings, argv).await;
                 let _ = instance.show_ok().await;
                 return Ok(());
             }
-            self.state.toggle_new_agent_menu().await;
+            self.state.toggle_new_agent_menu_with_target(default_new_space).await;
             return Ok(());
         }
 
-        // Direct mode: long press still lets you open the picker; tap spawns the chosen provider immediately!
+        // Direct mode: long press opens the picker; tap spawns immediately in Active Space or New Space!
         if held_ms >= 550 {
-            self.state.toggle_new_agent_menu().await;
+            self.state.toggle_new_agent_menu_with_target(default_new_space).await;
             return Ok(());
         }
 
-        let (space_id, _) = self.state.active_space().await;
         let argv = argv_for_provider(&settings.provider, &settings.custom_command);
         self.state.close_overlay().await;
-        self.state
-            .enqueue_command(
-                "agent.new",
-                json!({
-                    "space": space_id,
-                    "argv": argv,
-                    "raiseWindow": settings.raise_window,
-                }),
-            )
-            .await;
+        self.spawn_for_target(settings, argv).await;
         let _ = instance.show_ok().await;
         Ok(())
     }

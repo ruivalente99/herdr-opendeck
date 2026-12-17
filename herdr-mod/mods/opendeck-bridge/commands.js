@@ -149,6 +149,16 @@ export async function executeDeckCommand(cmd, env) {
       return true;
     }
 
+    case "space.new": {
+      const args = {};
+      if (Array.isArray(payload.argv) && payload.argv.length) args.argv = payload.argv;
+      if (typeof payload.name === "string" && payload.name.trim()) args.name = payload.name.trim();
+      if (typeof payload.folder === "string" && payload.folder.trim()) args.folder = payload.folder.trim();
+      run("space.new", args);
+      await maybeRaise(payload.raiseWindow);
+      return true;
+    }
+
     case "terminal.scroll": {
       const args = {};
       if (typeof payload.lines === "number") args.lines = payload.lines;

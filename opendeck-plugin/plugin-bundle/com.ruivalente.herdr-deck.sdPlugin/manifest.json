@@ -95,8 +95,8 @@
     },
     {
       "UUID": "com.ruivalente.herdr-deck.new-agent",
-      "Name": "New Agent in Space",
-      "Tooltip": "Create a new agent in the active Herdr space/fleet. Opens the 6-key provider picker (Claude, AGY, Copilot, Pi, Codex, Shell) or launches a preset directly.",
+      "Name": "New Agent / Space",
+      "Tooltip": "Create a new agent in the active Space OR create a brand-new Space/Fleet. Opens the provider picker with an inline New Space toggle, or launches a preset directly.",
       "Icon": "assets/new-agent",
       "Controllers": ["Keypad"],
       "PropertyInspectorPath": "ui/new-agent.html",

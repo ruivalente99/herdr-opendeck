@@ -154,6 +154,7 @@ Called by the Herdr mod's `View.close()` lifecycle hook so the Rust plugin immed
 | `agent.zoom` | `{ terminal?, raiseWindow? }` | Focuses agent and toggles `pane.zoom` |
 | `agent.delete` | `{ terminal, pane? }` | Closes pane (`pane.close`) or kills sub-agent (`terminal.kill`) |
 | `agent.new` | `{ argv?, name?, space?, raiseWindow? }` | Opens a new tab (`tab.new`) in the target/active Space |
+| `space.new` | `{ argv?, name?, folder?, raiseWindow? }` | Creates a new Space/Fleet (`space.new`) with optional agent & folder |
 | `terminal.scroll` | `{ lines?, pages?, to?, terminal? }` | Scrolls terminal history |
 | `space.select` | `{ id, raiseWindow? }` | Switches directly to the specified Space/Fleet |
 | `space.next` / `space.prev` | `{}` | Switches active space |

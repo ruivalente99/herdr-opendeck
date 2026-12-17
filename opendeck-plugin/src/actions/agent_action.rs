@@ -114,6 +114,9 @@ impl Action for QuickAgentAction {
             "new_agent" => {
                 self.state.enqueue_command("agent.new", json!({})).await;
             }
+            "new_space" => {
+                self.state.enqueue_command("space.new", json!({})).await;
+            }
             "theme_toggle" => {
                 self.state.enqueue_command("app.theme.toggle", json!({})).await;
             }

@@ -273,12 +273,13 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     let confirm_svg = render_agent_menu_slot_svg(6, &agent, true, &theme);
     assert!(confirm_svg.contains("CONFIRM?"));
 
-    // 2. Toggle New Agent Launcher Menu and verify installed providers + active space name
+    // 2. Toggle New Agent / New Space Launcher Menu and verify inline New Space toggle
     state.toggle_new_agent_menu().await;
     match state.get_overlay().await {
-        DeckOverlay::NewAgentMenu { space_id, space_name } => {
+        DeckOverlay::NewAgentMenu { space_id, space_name, create_new_space } => {
             assert_eq!(space_id.as_deref(), Some("sp1"));
             assert_eq!(space_name, "plutus-ios");
+            assert_eq!(create_new_space, false);
         }
         other => panic!("Expected NewAgentMenu, got {:?}", other),
     }
@@ -287,18 +288,27 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     assert_eq!(providers[0].key, "claude");
     assert_eq!(providers[1].key, "antigravity");
 
-    let slot2_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", &providers, &theme);
+    let slot2_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", false, &providers, &theme);
     assert!(slot2_svg.contains("CLAUDE"));
     assert!(slot2_svg.contains("plutus-ios"));
     assert!(slot2_svg.contains("#D97757"));
 
-    let slot3_svg = render_new_agent_menu_slot_svg(3, "plutus-ios", &providers, &theme);
+    // Flip target to New Space inside the launcher -> cards now show NEW SPACE!
+    state.flip_new_agent_target().await;
+    let slot2_new_space_svg = render_new_agent_menu_slot_svg(2, "plutus-ios", true, &providers, &theme);
+    assert!(slot2_new_space_svg.contains("NEW SPACE"));
+
+    let slot3_svg = render_new_agent_menu_slot_svg(3, "plutus-ios", false, &providers, &theme);
     assert!(slot3_svg.contains("AGY"));
     assert!(!slot3_svg.contains("currentColor"));
 
-    let btn_svg = render_new_agent_button_svg("picker", None, false, "plutus-ios", false, &theme, true);
+    let btn_svg = render_new_agent_button_svg("picker", None, false, "plutus-ios", false, false, &theme, true);
     assert!(btn_svg.contains("NEW AGENT"));
     assert!(btn_svg.contains("plutus-ios"));
+
+    let new_space_btn = render_new_agent_button_svg("claude", None, false, "plutus-ios", true, false, &theme, true);
+    assert!(new_space_btn.contains("CLAUDE"));
+    assert!(new_space_btn.contains("NEW SPACE"));
 
     // 3. Space Switcher menu + Active Space Filter
     state.toggle_space_menu().await;

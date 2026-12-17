@@ -9,6 +9,7 @@ All notable changes to `herdr-opendeck` are documented in this file.
 - **Optional Space / Fleet Drill-Down Mode (`Browse Mode`):** Configure `Group by Space / Fleet` in `Agent Slot` settings (or toggle via `Agent Quick Action` → `Toggle Browse Mode`) to display Spaces/Fleets first when 2+ spaces exist; automatically displays agents directly when only a single space is open.
 - **Auto-Close Empty Space on Delete:** Deleting the last remaining agent in a Space closes the Space automatically via `space.close`.
 - **Offline "Open Herdr" Launcher Keys:** When Herdr is closed, deck keys render Herdr's official icon with `OPEN HERDR` and launch Herdr directly on tap.
+- **Create New Space from New Agent Actions:** `New Agent / Space` supports choosing between **Active Space** and **Create a New Space** (with optional folder path), plus an inline **Slot 6 `NEW SPACE` toggle** inside the provider launcher (tap flips Active Space ↔ New Space; hold launches an empty Shell) and a dedicated `Create New Space / Fleet` Quick Action.
 
 ### Changed
 - **Redesigned `144×144` Agent Slot Card UI:**

@@ -85,9 +85,9 @@ pub async fn render_instance(
         DeckOverlay::AgentMenu { agent, confirm_delete } => {
             render_agent_menu_slot_svg(slot_num, &agent, confirm_delete, &theme)
         }
-        DeckOverlay::NewAgentMenu { space_name, .. } => {
+        DeckOverlay::NewAgentMenu { space_name, create_new_space, .. } => {
             let providers = state.launcher_providers().await;
-            render_new_agent_menu_slot_svg(slot_num, &space_name, &providers, &theme)
+            render_new_agent_menu_slot_svg(slot_num, &space_name, create_new_space, &providers, &theme)
         }
         DeckOverlay::SpaceMenu => {
             let spaces = state.spaces_list().await;
@@ -257,8 +257,9 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 2. Handle interactive New Agent Launcher Menu (opened via New Agent key)
-        if let DeckOverlay::NewAgentMenu { space_id, .. } = overlay {
+        // 2. Handle interactive New Agent / New Space Launcher Menu (opened via New Agent key)
+        if let DeckOverlay::NewAgentMenu { space_id, create_new_space, .. } = overlay {
+            let threshold = settings.long_press_ms.max(250);
             match slot_num {
                 1 => {
                     self.state.close_overlay().await;
@@ -266,30 +267,67 @@ impl Action for AgentSlotAction {
                 2..=5 => {
                     let providers = self.state.launcher_providers().await;
                     if let Some(provider) = providers.get(slot_num - 2) {
-                        self.state
-                            .enqueue_command(
-                                "agent.new",
-                                json!({
-                                    "space": space_id,
-                                    "argv": provider.run,
-                                    "raiseWindow": settings.raise_window,
-                                }),
-                            )
-                            .await;
+                        if create_new_space {
+                            self.state
+                                .enqueue_command(
+                                    "space.new",
+                                    json!({
+                                        "argv": provider.run,
+                                        "raiseWindow": settings.raise_window,
+                                    }),
+                                )
+                                .await;
+                        } else {
+                            self.state
+                                .enqueue_command(
+                                    "agent.new",
+                                    json!({
+                                        "space": space_id,
+                                        "argv": provider.run,
+                                        "raiseWindow": settings.raise_window,
+                                    }),
+                                )
+                                .await;
+                        }
                         let _ = instance.show_ok().await;
                     }
                     self.state.close_overlay().await;
                 }
                 6 => {
-                    self.state
-                        .enqueue_command(
-                            "agent.new",
-                            json!({
-                                "space": space_id,
-                                "raiseWindow": settings.raise_window,
-                            }),
-                        )
-                        .await;
+                    if held_ms >= threshold {
+                        // Long press on Slot 6 spawns an empty shell (in New Space or Current Space).
+                        if create_new_space {
+                            self.state
+                                .enqueue_command("space.new", json!({ "raiseWindow": settings.raise_window }))
+                                .await;
+                        } else {
+                            self.state
+                                .enqueue_command(
+                                    "agent.new",
+                                    json!({ "space": space_id, "raiseWindow": settings.raise_window }),
+                                )
+                                .await;
+                        }
+                        self.state.close_overlay().await;
+                        let _ = instance.show_ok().await;
+                    } else {
+                        // Short press toggles between Current Space and New Space right inside the launcher!
+                        self.state.flip_new_agent_target().await;
+                    }
+                }
+                7 => {
+                    if create_new_space {
+                        self.state
+                            .enqueue_command("space.new", json!({ "raiseWindow": settings.raise_window }))
+                            .await;
+                    } else {
+                        self.state
+                            .enqueue_command(
+                                "agent.new",
+                                json!({ "space": space_id, "raiseWindow": settings.raise_window }),
+                            )
+                            .await;
+                    }
                     self.state.close_overlay().await;
                     let _ = instance.show_ok().await;
                 }

@@ -191,6 +191,7 @@ pub enum DeckOverlay {
     NewAgentMenu {
         space_id: Option<String>,
         space_name: String,
+        create_new_space: bool,
     },
     SpaceMenu,
 }
@@ -366,6 +367,10 @@ impl AppState {
     }
 
     pub async fn toggle_new_agent_menu(&self) {
+        self.toggle_new_agent_menu_with_target(false).await;
+    }
+
+    pub async fn toggle_new_agent_menu_with_target(&self, default_new_space: bool) {
         {
             let mut guard = self.inner.write().await;
             if matches!(guard.overlay, DeckOverlay::NewAgentMenu { .. }) {
@@ -373,7 +378,22 @@ impl AppState {
                 guard.overlay_opened_at = None;
             } else {
                 let (space_id, space_name) = active_space_locked(&guard);
-                guard.overlay = DeckOverlay::NewAgentMenu { space_id, space_name };
+                guard.overlay = DeckOverlay::NewAgentMenu {
+                    space_id,
+                    space_name,
+                    create_new_space: default_new_space,
+                };
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn flip_new_agent_target(&self) {
+        {
+            let mut guard = self.inner.write().await;
+            if let DeckOverlay::NewAgentMenu { create_new_space, .. } = &mut guard.overlay {
+                *create_new_space = !*create_new_space;
                 guard.overlay_opened_at = Some(Instant::now());
             }
         }
@@ -1028,6 +1048,20 @@ async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
                 args.insert("name".to_string(), Value::String(name.to_string()));
             }
             run_herdr_do(&bin, "tab.new", Some(Value::Object(args).to_string())).await;
+            maybe_raise_herdr(payload).await;
+        }
+        "space.new" => {
+            let mut args = serde_json::Map::new();
+            if let Some(argv) = payload.get("argv").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+                args.insert("argv".to_string(), Value::Array(argv.clone()));
+            }
+            if let Some(name) = payload.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                args.insert("name".to_string(), Value::String(name.to_string()));
+            }
+            if let Some(folder) = payload.get("folder").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                args.insert("folder".to_string(), Value::String(folder.to_string()));
+            }
+            run_herdr_do(&bin, "space.new", Some(Value::Object(args).to_string())).await;
             maybe_raise_herdr(payload).await;
         }
         "agent.delete" => {
