@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Rotary Dial</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="number"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="mode">Dial Mode (Ajazz AKP03E Rotary Knob)</label>
+    <select id="mode">
+      <option value="page">Flip Agent Pages (Press → Urgent / Hold → Page 1)</option>
+      <option value="agents">Cycle Agents (Press → Approve / Hold → Ctrl+C)</option>
+      <option value="scroll">Scroll Terminal History (Press → Bottom / Hold → Zoom)</option>
+      <option value="spaces">Switch Spaces (Press → Zoom Pane)</option>
+      <option value="tabs">Switch Tabs (Press → New Tab)</option>
+    </select>
+  </div>
+
+  <div class="field" id="scrollField" style="display: none;">
+    <label for="scrollLines">Lines per Rotary Tick</label>
+    <input id="scrollLines" type="number" min="1" max="30" value="4" />
+  </div>
+
+  <div class="row" id="wrapRow">
+    <input id="wrap" type="checkbox" checked />
+    <label for="wrap">Wrap pages on rotation</label>
+  </div>
+
+  <div class="hint">Tip: Assign Dial 1 to Agent Pages, Dial 2 to Cycle Agents, and Dial 3 to Scroll Terminal for full hands-on Ajazz AKP03E control.</div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const modeEl = document.getElementById("mode");
+    const scrollField = document.getElementById("scrollField");
+    const scrollLinesEl = document.getElementById("scrollLines");
+    const wrapRow = document.getElementById("wrapRow");
+    const wrapEl = document.getElementById("wrap");
+
+    function updateVisibility() {
+      scrollField.style.display = modeEl.value === "scroll" ? "flex" : "none";
+      wrapRow.style.display = modeEl.value === "page" ? "flex" : "none";
+    }
+
+    HerdrPI.init(
+      { mode: "page", scrollLines: 4, wrap: true },
+      (s) => {
+        modeEl.value = s.mode || "page";
+        scrollLinesEl.value = String(s.scrollLines ?? 4);
+        wrapEl.checked = s.wrap !== false;
+        updateVisibility();
+      }
+    );
+
+    modeEl.addEventListener("change", () => {
+      updateVisibility();
+      HerdrPI.save({ mode: modeEl.value });
+    });
+    scrollLinesEl.addEventListener("change", () => HerdrPI.save({ scrollLines: Math.max(1, Number(scrollLinesEl.value) || 4) }));
+    wrapEl.addEventListener("change", () => HerdrPI.save({ wrap: wrapEl.checked }));
+  </script>
+</body>
+</html>

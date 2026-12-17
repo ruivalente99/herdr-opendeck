@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Page Navigation</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="number"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="direction">Button Mode</label>
+    <select id="direction">
+      <option value="next">Next Page (▶)</option>
+      <option value="prev">Previous Page (◀)</option>
+      <option value="indicator">Page Indicator (Tap → Urgent / Page 1)</option>
+    </select>
+    <div class="hint">Supports N pages and N agents. Long-press always jumps back to Page 1. Shows a red alert badge if agents on other pages need you.</div>
+  </div>
+
+  <div class="field">
+    <label for="pageSize">Agents per Page</label>
+    <input id="pageSize" type="number" min="1" max="32" value="6" />
+    <div class="hint">Set to 6 for Ajazz AKP03E (2×3 LCD grid).</div>
+  </div>
+
+  <div class="row">
+    <input id="wrap" type="checkbox" checked />
+    <label for="wrap">Wrap around from last page to Page 1</label>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const dirEl = document.getElementById("direction");
+    const sizeEl = document.getElementById("pageSize");
+    const wrapEl = document.getElementById("wrap");
+
+    HerdrPI.init(
+      { direction: "next", pageSize: 6, wrap: true },
+      (s) => {
+        dirEl.value = s.direction || "next";
+        sizeEl.value = String(s.pageSize ?? 6);
+        wrapEl.checked = s.wrap !== false;
+      }
+    );
+
+    dirEl.addEventListener("change", () => HerdrPI.save({ direction: dirEl.value }));
+    sizeEl.addEventListener("change", () => HerdrPI.save({ pageSize: Math.max(1, Math.min(32, Number(sizeEl.value) || 6)) }));
+    wrapEl.addEventListener("change", () => HerdrPI.save({ wrap: wrapEl.checked }));
+  </script>
+</body>
+</html>

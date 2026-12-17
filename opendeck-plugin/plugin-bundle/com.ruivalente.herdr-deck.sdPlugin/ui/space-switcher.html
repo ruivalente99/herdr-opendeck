@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Space Switcher</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="tapAction">Short Press Action</label>
+    <select id="tapAction">
+      <option value="menu">Open 6-Key Space / Fleet Switcher Menu</option>
+      <option value="next">Cycle to Next Space</option>
+      <option value="filter">Toggle Active Space Only Filter</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="longPressAction">Long-Press Action (≥ 550 ms)</label>
+    <select id="longPressAction">
+      <option value="filter">Toggle Active Space Only Filter</option>
+      <option value="next">Cycle to Next Space</option>
+      <option value="menu">Open 6-Key Space / Fleet Switcher Menu</option>
+    </select>
+    <div class="hint">When Space Filter is ON, your Agent Slots show only agents belonging to the currently active Herdr space/fleet.</div>
+  </div>
+
+  <div class="row">
+    <input id="raiseWindow" type="checkbox" checked />
+    <label for="raiseWindow">Bring Herdr window to front when switching spaces</label>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const tapEl = document.getElementById("tapAction");
+    const lpEl = document.getElementById("longPressAction");
+    const raiseEl = document.getElementById("raiseWindow");
+
+    HerdrPI.init(
+      { tapAction: "menu", longPressAction: "filter", raiseWindow: true },
+      (s) => {
+        tapEl.value = s.tapAction || "menu";
+        lpEl.value = s.longPressAction || "filter";
+        raiseEl.checked = s.raiseWindow !== false;
+      }
+    );
+
+    tapEl.addEventListener("change", () => HerdrPI.save({ tapAction: tapEl.value }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
+    raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));
+  </script>
+</body>
+</html>

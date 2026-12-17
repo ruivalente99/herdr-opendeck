@@ -1,0 +1,839 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{Notify, RwLock};
+
+pub const DEFAULT_BRIDGE_PORT: u16 = 47321;
+pub const DEFAULT_PAGE_SIZE: usize = 6;
+pub const STALE_AFTER: Duration = Duration::from_secs(12);
+pub const BRIDGE_FRESH_WINDOW: Duration = Duration::from_secs(2);
+pub const OVERLAY_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemePalette {
+    #[serde(default = "default_bg")]
+    pub background: String,
+    #[serde(default = "default_surface")]
+    pub surface: String,
+    #[serde(default = "default_chrome")]
+    pub chrome: String,
+    #[serde(default = "default_border")]
+    pub border: String,
+    #[serde(default = "default_fg")]
+    pub foreground: String,
+    #[serde(default = "default_muted")]
+    pub muted: String,
+    #[serde(default = "default_dim")]
+    pub dim: String,
+    #[serde(default = "default_accent")]
+    pub accent: String,
+    #[serde(default = "default_working")]
+    pub working: String,
+    #[serde(default = "default_blocked")]
+    pub blocked: String,
+    #[serde(default = "default_done")]
+    pub done: String,
+    #[serde(default = "default_idle")]
+    pub idle: String,
+}
+
+fn default_bg() -> String { "#0b0f17".into() }
+fn default_surface() -> String { "#141a26".into() }
+fn default_chrome() -> String { "#0f141e".into() }
+fn default_border() -> String { "#263044".into() }
+fn default_fg() -> String { "#e6edf7".into() }
+fn default_muted() -> String { "#8fa0b8".into() }
+fn default_dim() -> String { "#64748b".into() }
+fn default_accent() -> String { "#38bdf8".into() }
+fn default_working() -> String { "#38bdf8".into() }
+fn default_blocked() -> String { "#f43f5e".into() }
+fn default_done() -> String { "#22c55e".into() }
+fn default_idle() -> String { "#64748b".into() }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PackInfo {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub dark: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HeroSnapshot {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub sprite_path: Option<String>,
+    #[serde(default)]
+    pub svg: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSnapshot {
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub pane: Option<String>,
+    #[serde(default)]
+    pub space: Option<String>,
+    #[serde(default)]
+    pub space_name: String,
+    #[serde(default)]
+    pub tab: Option<String>,
+    #[serde(default)]
+    pub tab_index: u32,
+    #[serde(default)]
+    pub tab_name: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub mood: String,
+    #[serde(default)]
+    pub program: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub ctx: Option<u8>,
+    #[serde(default)]
+    pub focused: bool,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub seq: u64,
+    #[serde(default)]
+    pub hero: HeroSnapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceSnapshot {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub index: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownAgentInfo {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub run: Vec<String>,
+    #[serde(default)]
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HerdrSnapshot {
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub timestamp: u64,
+    #[serde(default)]
+    pub layout: String,
+    #[serde(default)]
+    pub pack: PackInfo,
+    #[serde(default)]
+    pub theme: ThemePalette,
+    #[serde(default)]
+    pub focused_address: Option<String>,
+    #[serde(default)]
+    pub agents: Vec<AgentSnapshot>,
+    #[serde(default)]
+    pub spaces: Vec<SpaceSnapshot>,
+    #[serde(default)]
+    pub known_agents: Vec<KnownAgentInfo>,
+}
+
+#[derive(Debug, Clone)]
+pub enum DeckOverlay {
+    None,
+    AgentMenu {
+        agent: AgentSnapshot,
+        confirm_delete: bool,
+    },
+    NewAgentMenu {
+        space_id: Option<String>,
+        space_name: String,
+    },
+    SpaceMenu,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeckCommand {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub cmd_type: String,
+    #[serde(default)]
+    pub payload: Value,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageMeta {
+    pub page: usize,
+    pub page_size: usize,
+    pub total_pages: usize,
+    pub agent_count: usize,
+    pub connected: bool,
+}
+
+#[derive(Debug)]
+struct DeckInner {
+    snapshot: Option<HerdrSnapshot>,
+    last_state_at: Option<Instant>,
+    last_bridge_push_at: Option<Instant>,
+    page: usize,
+    page_size: usize,
+    space_filter: bool,
+    overlay: DeckOverlay,
+    overlay_opened_at: Option<Instant>,
+    pending_commands: VecDeque<DeckCommand>,
+    next_cmd_id: u64,
+    key_down_times: HashMap<String, Instant>,
+    instance_settings: HashMap<String, Value>,
+}
+
+impl Default for DeckInner {
+    fn default() -> Self {
+        Self {
+            snapshot: None,
+            last_state_at: None,
+            last_bridge_push_at: None,
+            page: 0,
+            page_size: DEFAULT_PAGE_SIZE,
+            space_filter: false,
+            overlay: DeckOverlay::None,
+            overlay_opened_at: None,
+            pending_commands: VecDeque::new(),
+            next_cmd_id: 1,
+            key_down_times: HashMap::new(),
+            instance_settings: HashMap::new(),
+        }
+    }
+}
+
+pub struct AppState {
+    inner: RwLock<DeckInner>,
+    pub cmd_notify: Notify,
+    pub render_notify: Notify,
+}
+
+impl AppState {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: RwLock::new(DeckInner::default()),
+            cmd_notify: Notify::new(),
+            render_notify: Notify::new(),
+        })
+    }
+
+    pub async fn update_snapshot(&self, snapshot: HerdrSnapshot) -> PageMeta {
+        let now = Instant::now();
+        let meta = {
+            let mut guard = self.inner.write().await;
+            guard.snapshot = Some(snapshot);
+            guard.last_state_at = Some(now);
+            guard.last_bridge_push_at = Some(now);
+            clamp_page_locked(&mut guard);
+            page_meta_locked(&guard)
+        };
+        self.render_notify.notify_waiters();
+        meta
+    }
+
+    pub async fn mark_bridge_closed(&self) {
+        let mut guard = self.inner.write().await;
+        guard.last_bridge_push_at = None;
+    }
+
+    pub async fn is_bridge_mod_fresh(&self) -> bool {
+        let guard = self.inner.read().await;
+        guard
+            .last_bridge_push_at
+            .map(|t| t.elapsed() <= BRIDGE_FRESH_WINDOW)
+            .unwrap_or(false)
+    }
+
+    pub async fn update_snapshot_from_poller(&self, snapshot: HerdrSnapshot, changed: bool) -> PageMeta {
+        let (meta, should_notify) = {
+            let mut guard = self.inner.write().await;
+            let was_connected = is_connected_locked(&guard);
+            guard.snapshot = Some(snapshot);
+            guard.last_state_at = Some(Instant::now());
+            clamp_page_locked(&mut guard);
+            (page_meta_locked(&guard), changed || !was_connected)
+        };
+        if should_notify {
+            self.render_notify.notify_waiters();
+        }
+        meta
+    }
+
+    pub async fn get_overlay(&self) -> DeckOverlay {
+        let guard = self.inner.read().await;
+        if let Some(opened) = guard.overlay_opened_at {
+            if opened.elapsed() > OVERLAY_TIMEOUT {
+                return DeckOverlay::None;
+            }
+        }
+        guard.overlay.clone()
+    }
+
+    pub async fn expire_overlay_if_needed(&self) -> bool {
+        let expired = {
+            let mut guard = self.inner.write().await;
+            let is_expired = !matches!(guard.overlay, DeckOverlay::None)
+                && guard
+                    .overlay_opened_at
+                    .map(|t| t.elapsed() > OVERLAY_TIMEOUT)
+                    .unwrap_or(false);
+            if is_expired {
+                guard.overlay = DeckOverlay::None;
+                guard.overlay_opened_at = None;
+            }
+            is_expired
+        };
+        if expired {
+            self.render_notify.notify_waiters();
+        }
+        expired
+    }
+
+    pub async fn open_agent_menu(&self, agent: AgentSnapshot) {
+        {
+            let mut guard = self.inner.write().await;
+            guard.overlay = DeckOverlay::AgentMenu {
+                agent,
+                confirm_delete: false,
+            };
+            guard.overlay_opened_at = Some(Instant::now());
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn arm_delete_confirm(&self) {
+        {
+            let mut guard = self.inner.write().await;
+            if let DeckOverlay::AgentMenu { confirm_delete, .. } = &mut guard.overlay {
+                *confirm_delete = true;
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn toggle_new_agent_menu(&self) {
+        {
+            let mut guard = self.inner.write().await;
+            if matches!(guard.overlay, DeckOverlay::NewAgentMenu { .. }) {
+                guard.overlay = DeckOverlay::None;
+                guard.overlay_opened_at = None;
+            } else {
+                let (space_id, space_name) = active_space_locked(&guard);
+                guard.overlay = DeckOverlay::NewAgentMenu { space_id, space_name };
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn toggle_space_menu(&self) {
+        {
+            let mut guard = self.inner.write().await;
+            if matches!(guard.overlay, DeckOverlay::SpaceMenu) {
+                guard.overlay = DeckOverlay::None;
+                guard.overlay_opened_at = None;
+            } else {
+                guard.overlay = DeckOverlay::SpaceMenu;
+                guard.overlay_opened_at = Some(Instant::now());
+            }
+        }
+        self.render_notify.notify_waiters();
+    }
+
+    pub async fn close_overlay(&self) {
+        let changed = {
+            let mut guard = self.inner.write().await;
+            if matches!(guard.overlay, DeckOverlay::None) {
+                false
+            } else {
+                guard.overlay = DeckOverlay::None;
+                guard.overlay_opened_at = None;
+                true
+            }
+        };
+        if changed {
+            self.render_notify.notify_waiters();
+        }
+    }
+
+    pub async fn toggle_space_filter(&self) -> bool {
+        let enabled = {
+            let mut guard = self.inner.write().await;
+            guard.space_filter = !guard.space_filter;
+            guard.page = 0;
+            clamp_page_locked(&mut guard);
+            guard.space_filter
+        };
+        self.render_notify.notify_waiters();
+        enabled
+    }
+
+    pub async fn is_space_filter_active(&self) -> bool {
+        self.inner.read().await.space_filter
+    }
+
+    pub async fn spaces_list(&self) -> Vec<SpaceSnapshot> {
+        self.inner
+            .read()
+            .await
+            .snapshot
+            .as_ref()
+            .map(|s| s.spaces.clone())
+            .unwrap_or_default()
+    }
+
+    pub async fn active_space(&self) -> (Option<String>, String) {
+        let guard = self.inner.read().await;
+        active_space_locked(&guard)
+    }
+
+    /// Returns up to 4 launchable providers for slots 2..5 of the New Agent Menu,
+    /// prioritizing agents installed in Herdr's `new-menu.agents`.
+    pub async fn launcher_providers(&self) -> Vec<KnownAgentInfo> {
+        let guard = self.inner.read().await;
+        let known = guard
+            .snapshot
+            .as_ref()
+            .map(|s| s.known_agents.as_slice())
+            .unwrap_or(&[]);
+
+        let mut picked: Vec<KnownAgentInfo> = known
+            .iter()
+            .filter(|k| k.installed && !k.run.is_empty())
+            .cloned()
+            .collect();
+
+        // Fill up to 4 slots with sensible defaults if fewer than 4 are marked installed.
+        let defaults = [
+            ("claude", "Claude Code", vec!["claude".to_string()]),
+            ("antigravity", "Antigravity", vec!["agy".to_string()]),
+            ("pi", "Pi", vec!["pi".to_string()]),
+            ("codex", "Codex", vec!["codex".to_string(), "--no-daemon".to_string()]),
+        ];
+        for (key, name, run) in defaults {
+            if picked.len() >= 4 {
+                break;
+            }
+            if !picked.iter().any(|p| p.key == key) {
+                picked.push(KnownAgentInfo {
+                    key: key.to_string(),
+                    name: name.to_string(),
+                    run,
+                    installed: false,
+                });
+            }
+        }
+        picked.truncate(4);
+        picked
+    }
+
+    pub async fn page_meta(&self) -> PageMeta {
+        let guard = self.inner.read().await;
+        page_meta_locked(&guard)
+    }
+
+    pub async fn snapshot_and_meta(&self) -> (Option<HerdrSnapshot>, PageMeta) {
+        let guard = self.inner.read().await;
+        (guard.snapshot.clone(), page_meta_locked(&guard))
+    }
+
+    pub async fn set_page(&self, page: usize) -> PageMeta {
+        let meta = {
+            let mut guard = self.inner.write().await;
+            guard.page = page;
+            clamp_page_locked(&mut guard);
+            page_meta_locked(&guard)
+        };
+        self.render_notify.notify_waiters();
+        meta
+    }
+
+    pub async fn step_page(&self, delta: isize, wrap: bool) -> PageMeta {
+        let meta = {
+            let mut guard = self.inner.write().await;
+            let total = total_pages_locked(&guard);
+            if total <= 1 {
+                guard.page = 0;
+            } else if wrap {
+                let total_i = total as isize;
+                let next = ((guard.page as isize + delta) % total_i + total_i) % total_i;
+                guard.page = next as usize;
+            } else {
+                let next = (guard.page as isize + delta).clamp(0, (total - 1) as isize);
+                guard.page = next as usize;
+            }
+            page_meta_locked(&guard)
+        };
+        self.render_notify.notify_waiters();
+        meta
+    }
+
+    pub async fn set_page_size(&self, page_size: usize) -> PageMeta {
+        let meta = {
+            let mut guard = self.inner.write().await;
+            guard.page_size = page_size.clamp(1, 32);
+            clamp_page_locked(&mut guard);
+            page_meta_locked(&guard)
+        };
+        self.render_notify.notify_waiters();
+        meta
+    }
+
+    pub async fn agent_for_slot(&self, slot_1_based: usize) -> Option<AgentSnapshot> {
+        let guard = self.inner.read().await;
+        let visible = visible_agents_locked(&guard);
+        let page = guard.page.min(total_pages_locked(&guard).saturating_sub(1));
+        let idx = page * guard.page_size + slot_1_based.saturating_sub(1);
+        visible.get(idx).cloned()
+    }
+
+    pub async fn urgent_agent(&self) -> Option<AgentSnapshot> {
+        let guard = self.inner.read().await;
+        let visible = visible_agents_locked(&guard);
+        visible
+            .iter()
+            .filter(|a| a.status == "blocked")
+            .max_by_key(|a| a.seq)
+            .or_else(|| visible.iter().filter(|a| a.status == "done").max_by_key(|a| a.seq))
+            .or_else(|| visible.first())
+            .cloned()
+    }
+
+    pub async fn jump_to_agent_page(&self, address: &str) -> PageMeta {
+        let meta = {
+            let mut guard = self.inner.write().await;
+            let visible = visible_agents_locked(&guard);
+            if let Some(pos) = visible.iter().position(|a| a.address == address) {
+                guard.page = pos / guard.page_size.max(1);
+            }
+            clamp_page_locked(&mut guard);
+            page_meta_locked(&guard)
+        };
+        self.render_notify.notify_waiters();
+        meta
+    }
+
+    pub async fn off_page_blocked_count(&self) -> usize {
+        let guard = self.inner.read().await;
+        let visible = visible_agents_locked(&guard);
+        let page = guard.page.min(total_pages_locked(&guard).saturating_sub(1));
+        let start = page * guard.page_size;
+        let end = start + guard.page_size;
+        visible
+            .iter()
+            .enumerate()
+            .filter(|(idx, a)| (*idx < start || *idx >= end) && a.status == "blocked")
+            .count()
+    }
+
+    pub async fn enqueue_command(&self, cmd_type: impl Into<String>, payload: Value) -> DeckCommand {
+        let cmd_type = cmd_type.into();
+        let (cmd, bridge_active) = {
+            let mut guard = self.inner.write().await;
+            let id = format!("cmd-{}", guard.next_cmd_id);
+            guard.next_cmd_id += 1;
+            let cmd = DeckCommand {
+                id,
+                cmd_type: cmd_type.clone(),
+                payload: payload.clone(),
+            };
+            if guard.pending_commands.len() >= 64 {
+                guard.pending_commands.pop_front();
+            }
+            guard.pending_commands.push_back(cmd.clone());
+            let bridge_active = guard
+                .last_bridge_push_at
+                .map(|t| t.elapsed() <= BRIDGE_FRESH_WINDOW)
+                .unwrap_or(false);
+            (cmd, bridge_active)
+        };
+        self.cmd_notify.notify_waiters();
+
+        // When the in-Herdr JS mod overlay isn't open, execute directly via `herdr-app do`
+        // so every physical button & dial works seamlessly in the background!
+        if !bridge_active {
+            tokio::spawn(async move {
+                fallback_cli_dispatch(&cmd_type, &payload).await;
+            });
+        }
+
+        cmd
+    }
+
+    pub async fn drain_commands(&self) -> Vec<DeckCommand> {
+        let mut guard = self.inner.write().await;
+        guard.pending_commands.drain(..).collect()
+    }
+
+    pub async fn record_key_down(&self, instance_id: &str) {
+        let mut guard = self.inner.write().await;
+        guard.key_down_times.insert(instance_id.to_string(), Instant::now());
+    }
+
+    pub async fn take_key_held_ms(&self, instance_id: &str) -> u64 {
+        let mut guard = self.inner.write().await;
+        guard
+            .key_down_times
+            .remove(instance_id)
+            .map(|t| t.elapsed().as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    pub async fn cache_instance_settings(&self, instance_id: &str, settings: Value) {
+        let mut guard = self.inner.write().await;
+        guard.instance_settings.insert(instance_id.to_string(), settings);
+    }
+
+    pub async fn remove_instance_settings(&self, instance_id: &str) {
+        let mut guard = self.inner.write().await;
+        guard.instance_settings.remove(instance_id);
+    }
+
+    pub async fn get_instance_settings(&self, instance_id: &str) -> Option<Value> {
+        let guard = self.inner.read().await;
+        guard.instance_settings.get(instance_id).cloned()
+    }
+}
+
+fn active_space_locked(guard: &DeckInner) -> (Option<String>, String) {
+    if let Some(snap) = &guard.snapshot {
+        if let Some(space) = snap.spaces.iter().find(|s| s.active).or_else(|| snap.spaces.first()) {
+            return (Some(space.id.clone()), space.name.clone());
+        }
+    }
+    (None, "Current".to_string())
+}
+
+fn is_connected_locked(guard: &DeckInner) -> bool {
+    guard
+        .last_state_at
+        .map(|t| t.elapsed() <= STALE_AFTER)
+        .unwrap_or(false)
+}
+
+fn visible_agents_locked(guard: &DeckInner) -> Vec<AgentSnapshot> {
+    let Some(snap) = &guard.snapshot else {
+        return Vec::new();
+    };
+    if !guard.space_filter {
+        return snap.agents.clone();
+    }
+    let active_id = snap
+        .spaces
+        .iter()
+        .find(|s| s.active)
+        .map(|s| s.id.as_str());
+    match active_id {
+        Some(id) => snap
+            .agents
+            .iter()
+            .filter(|a| a.space.as_deref() == Some(id))
+            .cloned()
+            .collect(),
+        None => snap.agents.clone(),
+    }
+}
+
+fn total_pages_locked(guard: &DeckInner) -> usize {
+    let count = visible_agents_locked(guard).len();
+    let size = guard.page_size.max(1);
+    count.saturating_sub(1) / size + 1
+}
+
+fn clamp_page_locked(guard: &mut DeckInner) {
+    let total = total_pages_locked(guard);
+    if guard.page >= total {
+        guard.page = total.saturating_sub(1);
+    }
+}
+
+fn page_meta_locked(guard: &DeckInner) -> PageMeta {
+    let total = total_pages_locked(guard);
+    let agent_count = visible_agents_locked(guard).len();
+    PageMeta {
+        page: guard.page.min(total.saturating_sub(1)),
+        page_size: guard.page_size,
+        total_pages: total,
+        agent_count,
+        connected: is_connected_locked(guard),
+    }
+}
+
+async fn run_herdr_do(bin: &std::path::Path, name: &str, json_arg: Option<String>) {
+    let mut command = tokio::process::Command::new(bin);
+    command.arg("do").arg(name);
+    if let Some(arg) = json_arg {
+        command.arg(arg);
+    }
+    let _ = command.output().await;
+}
+
+async fn maybe_raise_herdr(payload: &Value) {
+    let raise = payload
+        .get("raiseWindow")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    if !raise {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = tokio::process::Command::new("/usr/bin/open")
+            .args(["-a", "Herdr"])
+            .output()
+            .await;
+    }
+}
+
+async fn fallback_cli_dispatch(cmd_type: &str, payload: &Value) {
+    let bin = crate::herdr_sync::resolve_herdr_app_bin();
+    let terminal = payload.get("terminal").and_then(Value::as_str);
+
+    match cmd_type {
+        "agent.focus" => {
+            if let Some(t) = terminal {
+                run_herdr_do(&bin, "agent.focus", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+                maybe_raise_herdr(payload).await;
+            }
+        }
+        "agent.next" => run_herdr_do(&bin, "agent.next", None).await,
+        "agent.prev" => run_herdr_do(&bin, "agent.prev", None).await,
+        "space.next" => run_herdr_do(&bin, "space.next", None).await,
+        "space.prev" => run_herdr_do(&bin, "space.prev", None).await,
+        "space.select" => {
+            if let Some(id) = payload.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                run_herdr_do(&bin, "space.select", Some(serde_json::json!({ "id": id }).to_string())).await;
+                maybe_raise_herdr(payload).await;
+            }
+        }
+        "tab.next" => run_herdr_do(&bin, "tab.next", None).await,
+        "tab.prev" => run_herdr_do(&bin, "tab.prev", None).await,
+        "pane.zoom" => run_herdr_do(&bin, "pane.zoom", None).await,
+        "agent.new" => {
+            let mut args = serde_json::Map::new();
+            if let Some(space) = payload.get("space").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                args.insert("space".to_string(), Value::String(space.to_string()));
+            }
+            if let Some(argv) = payload.get("argv").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+                args.insert("argv".to_string(), Value::Array(argv.clone()));
+            }
+            if let Some(name) = payload.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                args.insert("name".to_string(), Value::String(name.to_string()));
+            }
+            run_herdr_do(&bin, "tab.new", Some(Value::Object(args).to_string())).await;
+            maybe_raise_herdr(payload).await;
+        }
+        "agent.delete" => {
+            let pane = payload.get("pane").and_then(Value::as_str).filter(|s| !s.is_empty());
+            if let Some(p) = pane {
+                run_herdr_do(&bin, "pane.close", Some(serde_json::json!({ "pane": p }).to_string())).await;
+            } else if let Some(t) = terminal {
+                run_herdr_do(&bin, "terminal.kill", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+            }
+        }
+        "agent.zoom" => {
+            if let Some(t) = terminal {
+                run_herdr_do(&bin, "agent.focus", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+            }
+            run_herdr_do(&bin, "pane.zoom", None).await;
+            maybe_raise_herdr(payload).await;
+        }
+        "agent.approve" => {
+            if let Some(t) = terminal {
+                run_herdr_do(&bin, "agent.focus", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+            }
+            let mode = payload.get("mode").and_then(Value::as_str).unwrap_or("enter");
+            if mode == "yes" {
+                let y_arg = match terminal {
+                    Some(t) => serde_json::json!({ "keys": "y", "terminal": t }),
+                    None => serde_json::json!({ "keys": "y" }),
+                };
+                run_herdr_do(&bin, "terminal.send_key", Some(y_arg.to_string())).await;
+            }
+            let enter_arg = match terminal {
+                Some(t) => serde_json::json!({ "keys": "enter", "terminal": t }),
+                None => serde_json::json!({ "keys": "enter" }),
+            };
+            run_herdr_do(&bin, "terminal.send_key", Some(enter_arg.to_string())).await;
+        }
+        "agent.interrupt" => {
+            let arg = match terminal {
+                Some(t) => serde_json::json!({ "keys": "ctrl-c", "terminal": t }),
+                None => serde_json::json!({ "keys": "ctrl-c" }),
+            };
+            run_herdr_do(&bin, "terminal.send_key", Some(arg.to_string())).await;
+        }
+        "agent.escape" => {
+            let arg = match terminal {
+                Some(t) => serde_json::json!({ "keys": "escape", "terminal": t }),
+                None => serde_json::json!({ "keys": "escape" }),
+            };
+            run_herdr_do(&bin, "terminal.send_key", Some(arg.to_string())).await;
+        }
+        "agent.send_key" => {
+            if let Some(keys) = payload.get("keys").and_then(Value::as_str) {
+                let arg = match terminal {
+                    Some(t) => serde_json::json!({ "keys": keys, "terminal": t }),
+                    None => serde_json::json!({ "keys": keys }),
+                };
+                run_herdr_do(&bin, "terminal.send_key", Some(arg.to_string())).await;
+            }
+        }
+        "agent.pin" => {
+            if let Some(t) = terminal {
+                let pinned = payload.get("pinned").and_then(Value::as_bool).unwrap_or(true);
+                run_herdr_do(&bin, "terminal.pin", Some(serde_json::json!({ "terminal": t, "pinned": pinned }).to_string())).await;
+            }
+        }
+        "agent.peek" => {
+            if let Some(t) = terminal {
+                run_herdr_do(&bin, "terminal.peek", Some(serde_json::json!({ "terminal": t }).to_string())).await;
+                maybe_raise_herdr(payload).await;
+            }
+        }
+        "terminal.scroll" => {
+            run_herdr_do(&bin, "terminal.scroll", Some(payload.to_string())).await;
+        }
+        "mod.open" => {
+            if let Some(n) = payload.get("name").and_then(Value::as_str) {
+                run_herdr_do(&bin, "mod.open", Some(serde_json::json!({ "name": n }).to_string())).await;
+                maybe_raise_herdr(payload).await;
+            }
+        }
+        _ => {}
+    }
+}

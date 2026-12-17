@@ -1,0 +1,147 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Herdr Agents Deck",
+  "Author": "Rui Valente",
+  "Description": "Manage Herdr AI agents on OpenDeck & Ajazz AKP03E with live character sprites from your active theme pack, pagination for N agents, quick approvals, and rotary dial controls.",
+  "Version": "0.1.0",
+  "Category": "Herdr",
+  "CategoryIcon": "assets/plugin-icon",
+  "Icon": "assets/plugin-icon",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.0"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    },
+    {
+      "Platform": "linux",
+      "MinimumVersion": "0"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "CodePaths": {
+    "aarch64-apple-darwin": "bin/herdr-opendeck-plugin",
+    "x86_64-apple-darwin": "bin/herdr-opendeck-plugin",
+    "x86_64-unknown-linux-gnu": "bin/herdr-opendeck-plugin",
+    "aarch64-unknown-linux-gnu": "bin/herdr-opendeck-plugin",
+    "x86_64-pc-windows-msvc": "bin/herdr-opendeck-plugin.exe"
+  },
+  "CodePath": "bin/herdr-opendeck-plugin",
+  "CodePathMac": "bin/herdr-opendeck-plugin",
+  "CodePathLin": "bin/herdr-opendeck-plugin",
+  "CodePathWin": "bin/herdr-opendeck-plugin.exe",
+  "Actions": [
+    {
+      "UUID": "com.ruivalente.herdr-deck.agent-slot",
+      "Name": "Agent Slot",
+      "Tooltip": "Shows an agent's pixel-art character sprite, status, and context %. Tap to focus; hold to approve, interrupt, or pin.",
+      "Icon": "assets/agent-slot",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/agent-slot.html",
+      "States": [
+        {
+          "Image": "assets/agent-slot",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.page-nav",
+      "Name": "Agent Page Nav",
+      "Tooltip": "Next Page, Previous Page, or Page Indicator for N pages and N agents. Shows off-page alert count when agents need you.",
+      "Icon": "assets/page-nav",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/page-nav.html",
+      "States": [
+        {
+          "Image": "assets/page-nav",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.urgent-agent",
+      "Name": "Next Urgent Agent",
+      "Tooltip": "Displays the top Needs-You or Done agent character with alert count. Tap to focus & jump to its page; hold to approve.",
+      "Icon": "assets/urgent-agent",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/urgent-agent.html",
+      "States": [
+        {
+          "Image": "assets/urgent-agent",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.agent-action",
+      "Name": "Agent Quick Action",
+      "Tooltip": "Dedicated key for Approve (Enter / y+Enter), Interrupt (Ctrl+C), Escape, Pin, Zoom, New Agent, Theme Toggle, Bomb Run, or Doom Scroll.",
+      "Icon": "assets/agent-action",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/agent-action.html",
+      "States": [
+        {
+          "Image": "assets/agent-action",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.new-agent",
+      "Name": "New Agent in Space",
+      "Tooltip": "Create a new agent in the active Herdr space/fleet. Opens the 6-key provider picker (Claude, AGY, Copilot, Pi, Codex, Shell) or launches a preset directly.",
+      "Icon": "assets/new-agent",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/new-agent.html",
+      "States": [
+        {
+          "Image": "assets/new-agent",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.space-switcher",
+      "Name": "Space / Fleet Switcher",
+      "Tooltip": "Shows your active Herdr space/fleet. Tap to open the 6-key Space Switcher menu; hold to toggle Active Space Only filtering.",
+      "Icon": "assets/space-switcher",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/space-switcher.html",
+      "States": [
+        {
+          "Image": "assets/space-switcher",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.ruivalente.herdr-deck.agent-dial",
+      "Name": "Herdr Rotary Dial",
+      "Tooltip": "Rotary knob control for Ajazz AKP03E: flip agent pages, cycle agents, scroll terminal history, or navigate spaces & tabs.",
+      "Icon": "assets/agent-dial",
+      "Controllers": ["Encoder"],
+      "PropertyInspectorPath": "ui/agent-dial.html",
+      "Encoder": {
+        "TriggerDescription": {
+          "Rotate": "Flip Page / Cycle / Scroll",
+          "Push": "Urgent / Approve / Bottom",
+          "LongTouch": "Page 1 / Zoom / Stop"
+        }
+      },
+      "States": [
+        {
+          "Image": "assets/agent-dial",
+          "TitleAlignment": "middle",
+          "FontSize": 11
+        }
+      ]
+    }
+  ]
+}

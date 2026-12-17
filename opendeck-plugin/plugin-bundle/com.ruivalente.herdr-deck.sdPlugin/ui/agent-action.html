@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Quick Action</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="text"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="action">Quick Action</label>
+    <select id="action">
+      <option value="approve_enter">Approve (Send Enter)</option>
+      <option value="approve_yes">Approve (Send y + Enter)</option>
+      <option value="interrupt">Interrupt (Ctrl+C)</option>
+      <option value="escape">Escape (Esc)</option>
+      <option value="pin">Pin / Unpin Focused Agent</option>
+      <option value="zoom">Zoom Focused Pane</option>
+      <option value="new_agent">New Agent Tab</option>
+      <option value="theme_toggle">Toggle Light / Dark Theme</option>
+      <option value="space_filter">Toggle Active Space Filter</option>
+      <option value="bomb_run">Open Bomb Run</option>
+      <option value="doom_scroll">Open Doom Scroll</option>
+      <option value="open_bridge">Open OpenDeck Bridge UI</option>
+      <option value="custom_key">Send Custom Key</option>
+    </select>
+  </div>
+
+  <div class="field" id="customKeyField" style="display: none;">
+    <label for="customKey">Custom Key (Herdr keys.json syntax)</label>
+    <input id="customKey" type="text" placeholder="e.g. ctrl-l, alt-enter, tab" />
+  </div>
+
+  <div class="field">
+    <label for="label">Custom Label (optional)</label>
+    <input id="label" type="text" placeholder="Leave blank for default label" />
+    <div class="hint">Executes on the currently focused agent in Herdr.</div>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const actionEl = document.getElementById("action");
+    const keyField = document.getElementById("customKeyField");
+    const keyEl = document.getElementById("customKey");
+    const labelEl = document.getElementById("label");
+
+    function toggleCustom() {
+      keyField.style.display = actionEl.value === "custom_key" ? "flex" : "none";
+    }
+
+    HerdrPI.init(
+      { action: "approve_enter", customKey: "", label: "" },
+      (s) => {
+        actionEl.value = s.action || "approve_enter";
+        keyEl.value = s.customKey || "";
+        labelEl.value = s.label || "";
+        toggleCustom();
+      }
+    );
+
+    actionEl.addEventListener("change", () => {
+      toggleCustom();
+      HerdrPI.save({ action: actionEl.value });
+    });
+    keyEl.addEventListener("input", () => HerdrPI.save({ customKey: keyEl.value }));
+    labelEl.addEventListener("input", () => HerdrPI.save({ label: labelEl.value }));
+  </script>
+</body>
+</html>

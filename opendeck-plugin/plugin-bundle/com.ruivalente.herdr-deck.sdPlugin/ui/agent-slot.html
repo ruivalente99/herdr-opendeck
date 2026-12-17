@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Agent Slot</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="number"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="slot">Agent Slot (on active page)</label>
+    <select id="slot">
+      <option value="0">Auto from key position (Ajazz AKP03E 1–6)</option>
+      <option value="1">Slot 1</option>
+      <option value="2">Slot 2</option>
+      <option value="3">Slot 3</option>
+      <option value="4">Slot 4</option>
+      <option value="5">Slot 5</option>
+      <option value="6">Slot 6</option>
+      <option value="7">Slot 7</option>
+      <option value="8">Slot 8</option>
+    </select>
+    <div class="hint">Tap focuses this agent in Herdr. Shows the active Herdr theme pack character sprite + live status + ctx%.</div>
+  </div>
+
+  <div class="field">
+    <label for="longPressAction">Long-Press Action</label>
+    <select id="longPressAction">
+      <option value="open_menu">Open Agent Options Menu (Approve / Stop / Pin / Zoom / Delete)</option>
+      <option value="approve_enter">Direct: Approve (Send Enter)</option>
+      <option value="approve_yes">Direct: Approve (Send y + Enter)</option>
+      <option value="interrupt">Direct: Interrupt (Ctrl+C)</option>
+      <option value="escape">Direct: Send Escape</option>
+      <option value="pin">Direct: Pin / Unpin Agent</option>
+      <option value="peek">Direct: Peek Agent Terminal</option>
+      <option value="delete">Direct: Delete / Kill Agent</option>
+      <option value="none">Disabled</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="longPressMs">Long-Press Hold Threshold (ms)</label>
+    <input id="longPressMs" type="number" min="250" max="2000" step="50" value="550" />
+  </div>
+
+  <div class="row">
+    <input id="raiseWindow" type="checkbox" checked />
+    <label for="raiseWindow">Bring Herdr window to front on focus</label>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const slotEl = document.getElementById("slot");
+    const lpEl = document.getElementById("longPressAction");
+    const msEl = document.getElementById("longPressMs");
+    const raiseEl = document.getElementById("raiseWindow");
+
+    HerdrPI.init(
+      { slot: 0, longPressAction: "open_menu", longPressMs: 550, raiseWindow: true },
+      (s) => {
+        slotEl.value = String(s.slot ?? 0);
+        lpEl.value = s.longPressAction || "open_menu";
+        msEl.value = String(s.longPressMs ?? 550);
+        raiseEl.checked = s.raiseWindow !== false;
+      }
+    );
+
+    slotEl.addEventListener("change", () => HerdrPI.save({ slot: Number(slotEl.value) }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressAction: lpEl.value }));
+    msEl.addEventListener("change", () => HerdrPI.save({ longPressMs: Math.max(250, Number(msEl.value) || 550) }));
+    raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <rect x="6" y="6" width="132" height="132" rx="22" fill="#0b0f17" stroke="#38bdf8" stroke-width="4"/>
+  <circle cx="72" cy="58" r="28" fill="#141a26" stroke="#38bdf8" stroke-width="4"/>
+  <line x1="72" y1="58" x2="72" y2="36" stroke="#e6edf7" stroke-width="5" stroke-linecap="round"/>
+  <text x="72" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#e6edf7">HERDR DIAL</text>
+</svg>

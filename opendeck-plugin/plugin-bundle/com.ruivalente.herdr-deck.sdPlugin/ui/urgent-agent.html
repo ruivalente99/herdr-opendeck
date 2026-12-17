@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr Next Urgent Agent</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <input id="syncPage" type="checkbox" checked />
+    <label for="syncPage">Switch deck page to the urgent agent's page</label>
+  </div>
+
+  <div class="row">
+    <input id="longPressApprove" type="checkbox" checked />
+    <label for="longPressApprove">Long-press approves urgent agent (Enter)</label>
+  </div>
+
+  <div class="row">
+    <input id="raiseWindow" type="checkbox" checked />
+    <label for="raiseWindow">Bring Herdr window to front</label>
+  </div>
+
+  <div class="hint">Displays the character sprite of the top agent in "Needs You" (blocked) or "Done" state along with the total alert count.</div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const syncEl = document.getElementById("syncPage");
+    const lpEl = document.getElementById("longPressApprove");
+    const raiseEl = document.getElementById("raiseWindow");
+
+    HerdrPI.init(
+      { syncPage: true, longPressApprove: true, raiseWindow: true },
+      (s) => {
+        syncEl.checked = s.syncPage !== false;
+        lpEl.checked = s.longPressApprove !== false;
+        raiseEl.checked = s.raiseWindow !== false;
+      }
+    );
+
+    syncEl.addEventListener("change", () => HerdrPI.save({ syncPage: syncEl.checked }));
+    lpEl.addEventListener("change", () => HerdrPI.save({ longPressApprove: lpEl.checked }));
+    raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));
+  </script>
+</body>
+</html>

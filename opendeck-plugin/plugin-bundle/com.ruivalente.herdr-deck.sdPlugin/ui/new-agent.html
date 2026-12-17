@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Herdr New Agent</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 12px; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #e6edf7; background: #181c24; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    label { font-weight: 600; color: #b7c3d6; }
+    select, input[type="text"] { background: #0f131a; color: #e6edf7; border: 1px solid #2b3548; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .hint { font-size: 11px; color: #7e8da6; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="field">
+    <label for="provider">Agent to Launch (in active Space / Fleet)</label>
+    <select id="provider">
+      <option value="picker">Open 6-Key Provider Picker (Claude / AGY / Copilot / Shell)</option>
+      <option value="antigravity">Antigravity (agy)</option>
+      <option value="claude">Claude Code (claude)</option>
+      <option value="copilot">GitHub Copilot (copilot)</option>
+      <option value="pi">Pi (pi)</option>
+      <option value="codex">Codex (codex --no-daemon)</option>
+      <option value="gemini">Gemini CLI (gemini)</option>
+      <option value="opencode">OpenCode (opencode)</option>
+      <option value="shell">Empty Shell Terminal</option>
+      <option value="custom">Custom Command</option>
+    </select>
+    <div class="hint">In Picker mode, tap opens your installed Herdr agents across the 6 LCD keys; hold launches your first installed agent directly.</div>
+  </div>
+
+  <div class="field" id="customField" style="display: none;">
+    <label for="customCommand">Custom Command (argv)</label>
+    <input id="customCommand" type="text" placeholder="e.g. claude --model opus" />
+  </div>
+
+  <div class="row">
+    <input id="raiseWindow" type="checkbox" checked />
+    <label for="raiseWindow">Bring Herdr window to front on launch</label>
+  </div>
+
+  <script src="pi-common.js"></script>
+  <script>
+    const providerEl = document.getElementById("provider");
+    const customField = document.getElementById("customField");
+    const customEl = document.getElementById("customCommand");
+    const raiseEl = document.getElementById("raiseWindow");
+
+    function updateVisibility() {
+      customField.style.display = providerEl.value === "custom" ? "flex" : "none";
+    }
+
+    HerdrPI.init(
+      { provider: "picker", customCommand: "", raiseWindow: true },
+      (s) => {
+        providerEl.value = s.provider || "picker";
+        customEl.value = s.customCommand || "";
+        raiseEl.checked = s.raiseWindow !== false;
+        updateVisibility();
+      }
+    );
+
+    providerEl.addEventListener("change", () => {
+      updateVisibility();
+      HerdrPI.save({ provider: providerEl.value });
+    });
+    customEl.addEventListener("input", () => HerdrPI.save({ customCommand: customEl.value }));
+    raiseEl.addEventListener("change", () => HerdrPI.save({ raiseWindow: raiseEl.checked }));
+  </script>
+</body>
+</html>

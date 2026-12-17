@@ -1,0 +1,20 @@
+[package]
+name = "herdr-opendeck-plugin"
+version = "0.1.0"
+edition = "2021"
+description = "OpenDeck / OpenAction Rust plugin for managing Herdr AI agents with live character sprites on Ajazz AKP03E and stream controllers."
+license = "MIT"
+
+[[bin]]
+name = "herdr-opendeck-plugin"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+log = "0.4"
+openaction = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+simplelog = "0.12"
+tokio = { version = "1", features = ["full"] }
