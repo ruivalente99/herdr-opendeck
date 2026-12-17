@@ -38,6 +38,31 @@ pub fn resolve_herdr_app_bin() -> PathBuf {
     PathBuf::from("herdr-app")
 }
 
+/// Resolves the `hc` (herdr-core) binary path even under macOS minimal Finder/Dock PATH.
+pub fn resolve_hc_bin() -> PathBuf {
+    if let Ok(explicit) = std::env::var("HC_BIN") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(home) = std::env::var("HOME") {
+        candidates.push(PathBuf::from(&home).join(".local/bin/hc"));
+        candidates.push(PathBuf::from(&home).join(".cargo/bin/hc"));
+    }
+    candidates.push(PathBuf::from("/opt/homebrew/bin/hc"));
+    candidates.push(PathBuf::from("/usr/local/bin/hc"));
+
+    for path in candidates {
+        if path.is_file() {
+            return path;
+        }
+    }
+    PathBuf::from("hc")
+}
+
 pub fn resolve_herdr_home() -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("HERDR_APP_HOME") {
         let trimmed = explicit.trim();
@@ -181,6 +206,86 @@ async fn run_herdr_json(bin: &Path, args: &[&str]) -> Option<String> {
     String::from_utf8(out.stdout).ok()
 }
 
+#[derive(Debug, Default, Clone)]
+struct HcTermDetail {
+    title: Option<String>,
+    status_msg: Option<String>,
+    pinned: bool,
+    status_ms: u64,
+}
+
+async fn fetch_hc_details(addresses: &[String]) -> HashMap<String, HcTermDetail> {
+    let mut map = HashMap::new();
+    if addresses.is_empty() {
+        return map;
+    }
+    let hc_bin = resolve_hc_bin();
+    let mut join_set = tokio::task::JoinSet::new();
+    for addr in addresses.iter().take(24) {
+        let bin = hc_bin.clone();
+        let addr_owned = addr.clone();
+        join_set.spawn(async move {
+            let raw = run_herdr_json(&bin, &["get", &addr_owned, "--json"]).await?;
+            let val: Value = serde_json::from_str(&raw).ok()?;
+            let title = val
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let status_msg = val
+                .get("status")
+                .and_then(|s| s.get("msg"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let pinned = val
+                .get("labels")
+                .and_then(|l| l.get("herdr.pinned"))
+                .and_then(Value::as_str)
+                .map(|v| !v.is_empty() && v != "0" && v != "false")
+                .unwrap_or(false);
+            let status_ms = val
+                .get("status_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            Some((
+                addr_owned,
+                HcTermDetail {
+                    title,
+                    status_msg,
+                    pinned,
+                    status_ms,
+                },
+            ))
+        });
+    }
+    while let Some(res) = join_set.join_next().await {
+        if let Ok(Some((addr, detail))) = res {
+            map.insert(addr, detail);
+        }
+    }
+    map
+}
+
+fn clean_terminal_title(raw: &str) -> String {
+    let trimmed = raw
+        .trim_start_matches(|c: char| !c.is_alphanumeric() && c != '(' && c != '[' && c != '"' && c != '\'' && c != '~' && c != '/')
+        .trim();
+    let no_badge = trimmed
+        .strip_prefix("[ ! ] ")
+        .or_else(|| trimmed.strip_prefix("[ . ] "))
+        .unwrap_or(trimmed)
+        .trim();
+    no_badge.to_string()
+}
+
+fn is_path_or_host(raw: &str) -> bool {
+    let s = raw.trim();
+    s.starts_with('/') || s.starts_with("~/") || s.contains('@')
+}
+
 async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
     let bin = resolve_herdr_app_bin();
     let home = resolve_herdr_home()?;
@@ -192,6 +297,17 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
 
     let status: CliStatus = serde_json::from_str(&status_raw?).ok()?;
     let ls: CliLs = serde_json::from_str(&ls_raw?).ok()?;
+
+    // Collect live agent terminal addresses to query real tab titles, task messages, and pins from `hc`.
+    let agent_addrs: Vec<String> = ls
+        .spaces
+        .iter()
+        .flat_map(|s| s.tabs.iter())
+        .flat_map(|t| t.terminals.iter())
+        .filter(|term| term.status.is_some())
+        .map(|term| term.terminal.clone())
+        .collect();
+    let hc_details = fetch_hc_details(&agent_addrs).await;
 
     let shared_json: Value = read_json_file(&home.join("shared.json")).unwrap_or(Value::Null);
     let settings_json: Value = read_json_file(&home.join("settings.json")).unwrap_or(Value::Null);
@@ -250,26 +366,40 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
                 );
                 let mood = mood_for_status(norm_status, pack_config.as_ref());
                 let program = format_program_name(term.app.as_deref());
+                let hc_detail = hc_details.get(&term.terminal);
+                let explicit_tab_name = {
+                    let t = tab.name.trim();
+                    if !t.is_empty() && !t.chars().all(|c| c.is_ascii_digit()) {
+                        Some(t.to_string())
+                    } else {
+                        None
+                    }
+                };
+                let live_osc_title = hc_detail
+                    .and_then(|d| d.title.as_deref())
+                    .map(clean_terminal_title)
+                    .filter(|t| !t.is_empty() && !is_path_or_host(t) && t != &term.terminal);
+
                 let title = term
                     .name
                     .as_deref()
                     .filter(|s| !s.trim().is_empty())
                     .map(str::to_string)
-                    .or_else(|| {
-                        let t = tab.name.trim();
-                        if !t.is_empty() && t != (tab_idx + 1).to_string() {
-                            Some(t.to_string())
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or_else(|| format!("Tab {}", tab_idx + 1));
+                    .or(explicit_tab_name)
+                    .or_else(|| hc_detail.and_then(|d| d.status_msg.clone()))
+                    .or(live_osc_title)
+                    .unwrap_or_else(|| program.clone());
 
                 let focused = status
                     .agent
                     .as_deref()
                     .map(|a| a == term.terminal)
                     .unwrap_or(false);
+                let pinned = hc_detail.map(|d| d.pinned).unwrap_or(false);
+                let seq = hc_detail
+                    .map(|d| d.status_ms)
+                    .filter(|&ms| ms > 0)
+                    .unwrap_or_else(|| (agents.len() + 1) as u64);
                 let (program_icon_svg, program_tint) = resolve_provider_icon(
                     cache,
                     &home,
@@ -294,8 +424,8 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
                     model: None,
                     ctx: None,
                     focused,
-                    pinned: false,
-                    seq: (agents.len() + 1) as u64,
+                    pinned,
+                    seq,
                     hero,
                 });
             }
@@ -312,9 +442,10 @@ async fn poll_herdr_once(cache: &mut SyncCache) -> Option<HerdrSnapshot> {
 
     if sort_mode != "grouped" {
         agents.sort_by(|a, b| {
-            let ra = status_rank(&a.status);
-            let rb = status_rank(&b.status);
-            rb.cmp(&ra).then_with(|| b.seq.cmp(&a.seq))
+            b.pinned
+                .cmp(&a.pinned)
+                .then_with(|| status_rank(&b.status).cmp(&status_rank(&a.status)))
+                .then_with(|| b.seq.cmp(&a.seq))
         });
     }
 

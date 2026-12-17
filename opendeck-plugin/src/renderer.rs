@@ -161,25 +161,17 @@ fn short_provider(raw: &str) -> String {
 fn tab_display_label(agent: &AgentSnapshot) -> String {
     let tab_clean = agent.tab_name.trim();
     let title_clean = agent.title.trim();
-    let prog_clean = agent.program.trim();
 
-    // Prefer an explicit user/live title when it isn't just repeating the program name or bare index.
-    if !title_clean.is_empty()
-        && !title_clean.eq_ignore_ascii_case(prog_clean)
-        && !title_clean.eq_ignore_ascii_case(&short_provider(prog_clean))
-    {
-        return truncate_chars(title_clean, 14);
+    if !title_clean.is_empty() {
+        return truncate_chars(title_clean, 15);
     }
-    if !tab_clean.is_empty() {
-        if tab_clean.chars().all(|c| c.is_ascii_digit()) {
-            return format!("Tab {}", tab_clean);
-        }
-        return truncate_chars(tab_clean, 14);
+    if !tab_clean.is_empty() && !tab_clean.chars().all(|c| c.is_ascii_digit()) {
+        return truncate_chars(tab_clean, 15);
     }
-    if agent.tab_index > 0 {
-        return format!("Tab {}", agent.tab_index);
+    if !agent.program.trim().is_empty() {
+        return truncate_chars(&agent.program, 15);
     }
-    truncate_chars(&agent.hero.name, 14)
+    truncate_chars(&agent.hero.name, 15)
 }
 
 /// Renders an LCD key card for an Agent Slot (deck-agnostic 144x144):
