@@ -1,0 +1,36 @@
+{
+  "place": "none",
+  "title": "OpenDeck Bridge",
+  "overlay": {
+    "kind": "window",
+    "width": 460,
+    "height": 610,
+    "key": "opendeck-bridge",
+    "keep": true
+  },
+  "palette": [
+    {
+      "title": "OpenDeck Bridge",
+      "command": "mod.open",
+      "args": {
+        "name": "opendeck-bridge"
+      },
+      "words": "opendeck stream deck ajazz akp03e controller agents characters bridge"
+    },
+    {
+      "title": "OpenDeck: Reconnect Bridge",
+      "command": "opendeck-bridge.reconnect",
+      "words": "opendeck bridge reconnect sync deck"
+    },
+    {
+      "title": "OpenDeck: Next Agent Page",
+      "command": "opendeck-bridge.page-next",
+      "words": "opendeck deck page next agents"
+    },
+    {
+      "title": "OpenDeck: Previous Agent Page",
+      "command": "opendeck-bridge.page-prev",
+      "words": "opendeck deck page previous prev agents"
+    }
+  ]
+}

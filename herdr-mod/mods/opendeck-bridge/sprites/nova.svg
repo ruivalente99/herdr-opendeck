@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges">
+  <title>Nova</title>
+  <rect x="7" y="1" width="2" height="1" fill="#f472b6"/>
+  <rect x="5" y="2" width="6" height="1" fill="#831843"/>
+  <rect x="4" y="3" width="8" height="5" fill="#1f1224"/>
+  <rect x="5" y="3" width="6" height="4" fill="#be185d"/>
+  <rect x="5" y="4" width="6" height="3" fill="#fdf2f8"/>
+  <rect x="6" y="5" width="1" height="1" fill="#1f1224"/>
+  <rect x="9" y="5" width="1" height="1" fill="#1f1224"/>
+  <rect x="4" y="8" width="8" height="5" fill="#1f1224"/>
+  <rect x="5" y="9" width="6" height="3" fill="#ec4899"/>
+  <rect x="7" y="9" width="2" height="2" fill="#fbcfe8"/>
+  <rect x="3" y="9" width="1" height="3" fill="#be185d"/>
+  <rect x="12" y="9" width="1" height="3" fill="#be185d"/>
+  <rect x="5" y="13" width="2" height="2" fill="#831843"/>
+  <rect x="9" y="13" width="2" height="2" fill="#831843"/>
+</svg>
