@@ -475,6 +475,11 @@ impl Action for AgentSlotAction {
                     return Ok(());
                 }
                 let Some(agent) = self.state.drilled_agent_for_slot(slot_num).await else {
+                    if held_ms >= threshold {
+                        self.state
+                            .open_new_agent_menu_for_space(Some(drilled.id), drilled.name, false)
+                            .await;
+                    }
                     return Ok(());
                 };
                 return self
@@ -484,7 +489,11 @@ impl Action for AgentSlotAction {
 
             // Root Spaces list: tap drills into that Space (and selects it in Herdr);
             // long press opens the Space Context Menu (New Agent / Approve All / Stop All / Delete All & Close Space).
+            // Long press on an empty Space slot opens the New Agent / New Space launcher defaulting to NEW SPACE!
             let Some((space, members)) = self.state.space_for_slot(slot_num).await else {
+                if held_ms >= threshold {
+                    self.state.toggle_new_agent_menu_with_target(true).await;
+                }
                 return Ok(());
             };
             if held_ms >= threshold {
@@ -501,8 +510,11 @@ impl Action for AgentSlotAction {
             return Ok(());
         }
 
-        // 4. Normal flat Agent Slot mode
+        // 4. Normal flat Agent Slot mode (long press on an empty slot opens New Agent / New Space launcher!)
         let Some(agent) = self.state.agent_for_slot(slot_num).await else {
+            if held_ms >= threshold {
+                self.state.toggle_new_agent_menu_with_target(false).await;
+            }
             return Ok(());
         };
         self.handle_agent_press(instance, settings, agent, held_ms, threshold)

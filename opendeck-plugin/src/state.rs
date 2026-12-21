@@ -474,6 +474,25 @@ impl AppState {
         self.render_notify.notify_waiters();
     }
 
+    pub async fn open_new_agent_menu_for_space(
+        &self,
+        space_id: Option<String>,
+        space_name: String,
+        create_new_space: bool,
+    ) {
+        {
+            let mut guard = self.inner.write().await;
+            guard.overlay = DeckOverlay::NewAgentMenu {
+                space_id,
+                space_name,
+                create_new_space,
+                menu_page: 0,
+            };
+            guard.overlay_opened_at = Some(Instant::now());
+        }
+        self.render_notify.notify_waiters();
+    }
+
     pub async fn flip_new_agent_target(&self) {
         {
             let mut guard = self.inner.write().await;

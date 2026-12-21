@@ -401,6 +401,24 @@ async fn overlays_handle_agent_menu_delete_confirmation_and_new_agent_launcher()
     // 6. Offline card renders OPEN HERDR launcher!
     let offline_svg = render_agent_slot_svg(None, 1, 0, 1, &theme, false);
     assert!(offline_svg.contains("OPEN HERDR"));
+
+    // 7. Empty slot cards show HOLD: + NEW / HOLD: + SPACE hints and targeted menu open works
+    let empty_agent_svg = render_agent_slot_svg(None, 4, 0, 1, &theme, true);
+    assert!(empty_agent_svg.contains("HOLD: + NEW"));
+    let empty_space_svg = render_space_drill_card_svg(None, 3, 0, 1, &theme, true);
+    assert!(empty_space_svg.contains("HOLD: + SPACE"));
+
+    state
+        .open_new_agent_menu_for_space(Some("sp2".into()), "git".into(), false)
+        .await;
+    match state.get_overlay().await {
+        DeckOverlay::NewAgentMenu { space_id, space_name, create_new_space, .. } => {
+            assert_eq!(space_id.as_deref(), Some("sp2"));
+            assert_eq!(space_name, "git");
+            assert_eq!(create_new_space, false);
+        }
+        other => panic!("Expected NewAgentMenu for sp2, got {:?}", other),
+    }
 }
 
 #[tokio::test]

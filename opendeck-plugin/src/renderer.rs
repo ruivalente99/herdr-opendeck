@@ -230,10 +230,10 @@ pub fn render_agent_slot_svg(
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="3" y="3" width="138" height="138" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
-  <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="800" fill="{dim}">{slot}</text>
-  <circle cx="38" cy="98" r="5" fill="{dim}"/>
-  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">EMPTY</text>
-  <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{dim}">{p}/{tp}</text>
+  <text x="72" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="{dim}">{slot}</text>
+  <text x="72" y="88" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="{muted}">EMPTY</text>
+  <text x="72" y="110" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="{dim}">HOLD: + NEW</text>
+  <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" fill="{dim}">{p}/{tp}</text>
 </svg>"##,
             s = CARD_SIZE,
             bg = xml_escape(&theme.background),
@@ -1110,10 +1110,10 @@ pub fn render_space_drill_card_svg(
         return format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
   <rect x="3" y="3" width="138" height="138" rx="18" fill="{bg}" stroke="{border}" stroke-width="3"/>
-  <text x="72" y="66" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="{dim}">{slot}</text>
-  <circle cx="38" cy="98" r="5" fill="{dim}"/>
-  <text x="80" y="104" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="{muted}">EMPTY</text>
-  <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="{dim}">{p}/{tp}</text>
+  <text x="72" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" fill="{dim}">{slot}</text>
+  <text x="72" y="88" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="800" fill="{muted}">EMPTY</text>
+  <text x="72" y="110" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" fill="{dim}">HOLD: + SPACE</text>
+  <text x="72" y="130" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="700" fill="{dim}">{p}/{tp}</text>
 </svg>"##,
             s = CARD_SIZE,
             bg = xml_escape(&theme.background),
